@@ -6,7 +6,8 @@ Feature: the checkpoint of the log
   after it. A checkpoint of a new version of acs validates the whole log once.
   A checkpoint stores the log as parts of 4,096 lines and writes only the parts
   that are new. acs restore reads a checkpoint of parts and one that an earlier
-  version made.
+  version made. A development build changes no ref, remote or log of a board
+  that is not a fixture.
 
   Background:
     Given a fixture project with the e2e profile
@@ -99,3 +100,39 @@ Feature: the checkpoint of the log
     When an agent writes the note "one" on "First"
     And the human makes a checkpoint
     Then the checkpoint wrote one new part
+
+  Scenario: a development build refuses to checkpoint a board that is not a fixture
+    Given a board that is not marked as a fixture, with a checkpoint
+    When a development build is asked for a checkpoint of it
+    Then it refuses and says that a development build does not write to a board that is not a fixture
+    And the checkpoint of the board is the one from before
+
+  Scenario: a development build checkpoints a fixture as before
+    Given a board with a checkpoint
+    When an agent writes the note "one" on "First"
+    And the human makes a checkpoint
+    Then the checkpoint holds the whole log
+
+  Scenario: a development build that is allowed a live board checkpoints it
+    Given a board that is not marked as a fixture, with a checkpoint
+    When a development build that may write to a live board is asked for a checkpoint of it
+    Then the checkpoint holds the whole log
+
+  Scenario: a development build refuses to push the checkpoint of a board that is not a fixture
+    Given a board that is not marked as a fixture, with a checkpoint that its remote lacks
+    When a development build is asked to push the checkpoint of it
+    Then it refuses and says that a development build does not write to a board that is not a fixture
+    And the remote of the board is as it was
+    And the board records no push
+
+  Scenario: a development build refuses to restore a board that is not a fixture
+    Given a board that is not marked as a fixture, whose log is lost and whose remote has a checkpoint
+    When a development build is asked to restore it
+    Then it refuses and says that a development build does not write to a board that is not a fixture
+    And the log of the board is still lost
+
+  Scenario: a development build refuses to repair the log of a board that is not a fixture
+    Given a board that is not marked as a fixture, with a partial last line in its log
+    When a development build is asked to repair it
+    Then it refuses and says that a development build does not write to a board that is not a fixture
+    And the log keeps its partial line

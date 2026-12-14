@@ -146,10 +146,7 @@ Given('a fixture board with a stale session record and a stale wait record', asy
 
 Given('a board that is not a fixture, with a stale session record and a stale wait record', async ({ world }) => {
   await leaveStaleRecords(world);
-  const config = join(world.project.dir, 'acs.yaml');
-  const text = await readFile(config, 'utf8');
-  if (!text.includes('fixture: true\n')) throw new Error('acs.yaml of the fixture has no fixture: true');
-  await writeFile(config, text.replace('fixture: true\n', ''));
+  await world.project.unmarkFixture();
 });
 
 When('a development build checks the board', async ({ world }) => {
