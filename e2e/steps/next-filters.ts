@@ -42,9 +42,23 @@ Given('tasks in new, in development and in review', async ({ world }) => {
   for (const [status, title] of Object.entries(unnamed)) await createTaskIn(world, title, status, { type: reviewable });
 });
 
-Given('the new dashboard is open with {string} unticked in the Status block', async ({ world }, value: string) => {
-  await openWithUnticked(world, value, 'Status');
+Given('the new dashboard is open with {string} unticked in the {word} block', async ({ world }, value: string, block: string) => {
+  await openWithUnticked(world, value, block);
 });
+
+Given('a task {string} with no priority', async ({ world }, title: string) => {
+  world.remember(title, await world.project.createTask(title));
+});
+
+Then(
+  'the Priority block lists {string} with the count {int}, {string} with the count {int} and {string} with the count {int}',
+  async ({ world }, first: string, firstCount: number, second: string, secondCount: number, third: string, thirdCount: number) => {
+    await world.next.expectCount('Priority', first, firstCount);
+    await world.next.expectCount('Priority', second, secondCount);
+    await world.next.expectCount('Priority', third, thirdCount);
+    expect(await world.next.valuesOf('Priority')).toEqual([first, second, third]);
+  },
+);
 
 When('the human unticks {string} in the {word} block', async ({ world }, value: string, block: string) => {
   await world.next.untick(block, value);
