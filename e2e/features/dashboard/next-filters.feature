@@ -497,10 +497,10 @@ Feature: the filters of the new dashboard
 
   Scenario: a view stores the priority filter
     Given a task "First" with priority 1 and a task "Late" with priority 5
-    And the new dashboard is open with a saved view "Mine"
-    When the human unticks "5" in the Priority block
-    And the human saves the view
+    And the new dashboard is open with "5" unticked in the Priority block
+    When the human saves the state as a new view "Mine"
     And the human opens the view "All tasks"
-    And the human opens the view "Mine"
+    Then the list shows 2 rows
+    When the human opens the view "Mine"
     Then "5" is unticked in the Priority block
     And the list shows "First" and not "Late"

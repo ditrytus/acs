@@ -109,7 +109,7 @@ const labelled = [
   task("T-2", { status: "done", category: "done", labels: { team: "blue", old: "x", initiative: "redesign" } }),
 ];
 const labelView = (filters) => columnView(labelled, filters, config, now);
-const labelNames = (filters) => names(labelView(filters)).slice(6, -2);
+const labelNames = (filters) => names(labelView(filters)).slice(6, -3);
 assert.deepEqual(labelNames({}), ["area", "team"]);
 // Initiative is there to group the list by, also when it is not listed.
 assert.deepEqual(labelView({}).blocks.find((b) => b.facet === "initiative").values.map((v) => v.label), ["redesign", "—"]);
