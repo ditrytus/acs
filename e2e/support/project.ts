@@ -1190,6 +1190,9 @@ export class Project {
 
   private dashboardEnv: Record<string, string> = {};
 
+  // choosePort names the port of a dashboard that its caller gave none.
+  choosePort: () => Promise<number> = freePort;
+
   private get ownBinary(): string {
     return join(this.dir, 'acs-own');
   }
@@ -1228,7 +1231,7 @@ export class Project {
   }
 
   private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
-    port ??= await freePort();
+    port ??= await this.choosePort();
     return this.spawnDashboard(this.dashboardCommand(binary, '--port', String(port), ...flags));
   }
 
