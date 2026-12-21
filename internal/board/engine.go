@@ -488,6 +488,11 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			run.Actions = p.knownActions(tr.Actions)
 		}
 		actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, run, m.Cut)
+		if m.On != "" {
+			for i := range actionsRan {
+				actionsRan[i].On, actionsRan[i].To, actionsRan[i].Transition = m.On, m.To, tr.Name
+			}
+		}
 	}
 	var returns []returnSpawn
 	if failed == nil && actionFailed == nil && w.Statuses[m.To].Category == profile.CategoryDone {
@@ -501,6 +506,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		}
 		if t.SinceSeq != sinceSeq {
 			return nil, fmt.Errorf("%s moved to %s while a check or an action ran; the move is refused, try again", t.ID, t.Status)
+		}
+		if m.On != "" && actionFailed != nil && t.repeatsFailure(*actionFailed) {
+			return nil, nil
 		}
 		var added []eventlog.Event
 		for _, r := range ran {

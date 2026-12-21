@@ -187,6 +187,15 @@ type savedFacts struct {
 
 	Ask  savedAsk
 	Note string
+
+	Failed savedFailed
+}
+
+// savedFailed is the gob form of [failedFact], with exported fields.
+type savedFailed struct {
+	Seq                                     int
+	At                                      time.Time
+	Action, On, To, Transition, ErrorOutput string
 }
 
 // savedSpawn is the gob form of [spawnFact], with exported fields.
@@ -312,6 +321,8 @@ func mirrorFacts(f *eventFacts) savedFacts {
 		HasLast: f.hasLast, LastSeq: f.lastSeq, LastTime: f.lastTime,
 		Ask:  savedAsk{Seq: f.ask.seq, Actor: f.ask.actor, Question: f.ask.question, Kind: f.ask.kind},
 		Note: f.note,
+		Failed: savedFailed{Seq: f.failed.seq, At: f.failed.at, Action: f.failed.action, On: f.failed.on, To: f.failed.to,
+			Transition: f.failed.transition, ErrorOutput: f.failed.errOutput},
 	}
 	for _, sp := range f.spawns {
 		m.Spawns = append(m.Spawns, savedSpawn{
@@ -328,6 +339,8 @@ func (m savedFacts) facts() eventFacts {
 		hasLast: m.HasLast, lastSeq: m.LastSeq, lastTime: m.LastTime,
 		ask:  askFact{seq: m.Ask.Seq, actor: m.Ask.Actor, question: m.Ask.Question, kind: m.Ask.Kind},
 		note: m.Note,
+		failed: failedFact{seq: m.Failed.Seq, at: m.Failed.At, action: m.Failed.Action, on: m.Failed.On, to: m.Failed.To,
+			transition: m.Failed.Transition, errOutput: m.Failed.ErrorOutput},
 	}
 	for _, ms := range m.Spawns {
 		f.spawns = append(f.spawns, spawnFact{

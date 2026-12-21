@@ -19,6 +19,16 @@ type eventFacts struct {
 
 	ask  askFact
 	note string
+
+	failed failedFact
+}
+
+// failedFact is the last failed action of a triggered move that the task
+// recorded.
+type failedFact struct {
+	seq                                   int
+	at                                    time.Time
+	action, on, to, transition, errOutput string
 }
 
 // spawnFact holds the fields of a [spawnRecord] that the fold of the spawn,
@@ -56,6 +66,12 @@ func (f *eventFacts) apply(e eventlog.Event) {
 		var d TaskAsked
 		if e.DecodeData(&d) == nil {
 			f.ask = askFact{seq: e.Seq(), actor: e.Actor, question: d.Question, kind: d.Kind}
+		}
+	}
+	if e.ShortType() == TypeActionRan {
+		var d ActionRan
+		if e.DecodeData(&d) == nil && !d.Pass && d.On != "" {
+			f.failed = failedFact{seq: e.Seq(), at: e.Time, action: d.Action, on: d.On, to: d.To, transition: d.Transition, errOutput: d.Error}
 		}
 	}
 	if text, ok := noteText(e); ok {

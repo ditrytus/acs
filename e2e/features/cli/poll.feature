@@ -75,3 +75,30 @@ Feature: a polling pass
     And the coordinator waits and polls
     When the human moves "First" just before the pass makes its move
     Then the pass makes no move for "First"
+
+  Scenario: a triggered move whose action fails the same way writes one line
+    Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    When the board is polled 5 times
+    Then the history of "First" has one line for the failed action
+    And "First" is in human-review
+
+  Scenario: a triggered move whose action fails is in Needs you
+    Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    When the board is polled
+    Then Needs you lists "First" with the move, the action and "the worktree has changes"
+
+  Scenario: the move is made when the action passes
+    Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    And the board is polled
+    When the action starts to pass
+    And the board is polled
+    Then "First" is in in-development
+    And Needs you does not list "First"
+
+  Scenario: a different failure is one more line
+    Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    And the board is polled
+    When the action starts to fail with "the branch is gone"
+    And the board is polled 2 times
+    Then the history of "First" has two lines for the failed action
+    And Needs you lists "First" with the move, the action and "the branch is gone"

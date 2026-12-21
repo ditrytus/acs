@@ -14,6 +14,7 @@ type NeedsYouView struct {
 	Unwatched   []UnwatchedView  `json:"unwatched,omitempty"`
 	Silent      []SilentView     `json:"silent,omitempty"`
 	Needs       []NeedsTaskView  `json:"needs,omitempty"`
+	Failed      []FailedMoveView `json:"failed_moves,omitempty"`
 	Questions   []QuestionView   `json:"questions,omitempty"`
 	Assumptions []AssumptionView `json:"assumptions,omitempty"`
 	// SavedStateOff is the line that says that the saved state is switched off
@@ -78,6 +79,21 @@ type NeedsTaskView struct {
 	Needs   string           `json:"needs,omitempty"`
 	Excerpt string           `json:"excerpt,omitempty"`
 	Moves   []TransitionView `json:"moves,omitempty"`
+}
+
+// A FailedMoveView is one task whose last triggered move failed in an action:
+// see [Task.FailedMove].
+type FailedMoveView struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Emoji      string    `json:"emoji"`
+	Status     string    `json:"status"`
+	On         string    `json:"on"`
+	To         string    `json:"to"`
+	Transition string    `json:"transition,omitempty"`
+	Action     string    `json:"action"`
+	Output     string    `json:"output"`
+	Since      time.Time `json:"since"`
 }
 
 // A QuestionView is one task waiting for the answer to its question in a
@@ -161,6 +177,14 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 			Needs:   st.Needs,
 			Excerpt: excerpt,
 			Moves:   humanMoves(p.Options(s, t, Actor{Name: profile.ActorHuman})),
+		})
+	}
+
+	for _, t := range failedMoves(s) {
+		f := t.FailedMove()
+		v.Failed = append(v.Failed, FailedMoveView{
+			ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Status: t.Status, On: f.On, To: f.To,
+			Transition: f.Transition, Action: f.Action, Output: f.Output, Since: f.Time,
 		})
 	}
 

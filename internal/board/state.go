@@ -289,6 +289,13 @@ type ActionRan struct {
 	SpawnRef     string `json:"spawn_ref,omitempty"`
 	SpawnPrevRef string `json:"spawn_prev_ref,omitempty"`
 	WakeError    string `json:"wake_error,omitempty"`
+
+	// On, To and Transition name the triggered move that ran the action:
+	// the trigger, the target status and the transition. They are empty
+	// for an action of a move that a person or an agent made.
+	On         string `json:"on,omitempty"`
+	To         string `json:"to,omitempty"`
+	Transition string `json:"transition,omitempty"`
 }
 
 // SessionStarted is the data of a session.started event: a harness's hook
