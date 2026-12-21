@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"net"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/ditrytus/acs/internal/dashboard"
@@ -110,5 +112,31 @@ func TestRunDashboardURLRefusesTheFlagsOfAServer(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), flag) || got != "" {
 			t.Errorf("--url %s printed %q, err %v; want a refusal that names the flag", flag, got, err)
 		}
+	}
+}
+
+// TestListenFailureMessage checks that only an address in use is called
+// taken, and that the prefix of the command is not in the message.
+func TestListenFailureMessage(t *testing.T) {
+	inUse := &dashboard.ListenError{Port: 8080, Err: &net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EADDRINUSE)}}
+	denied := &dashboard.ListenError{Port: 80, Err: &net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EACCES)}}
+
+	if got := listenFailure(inUse).Error(); !strings.HasPrefix(got, "port 8080 is taken (") || !strings.HasSuffix(got, "); pick a free one with --port N") {
+		t.Errorf("address in use: %q", got)
+	}
+	got := listenFailure(denied).Error()
+	if strings.Contains(got, "is taken") || !strings.Contains(got, "permission denied") || strings.Contains(got, "acs dashboard:") {
+		t.Errorf("permission denied: %q", got)
+	}
+}
+
+// TestRunDashboardRefusesANumberThatIsNotAPort checks the range for the
+// serving form, as --url checks it.
+func TestRunDashboardRefusesANumberThatIsNotAPort(t *testing.T) {
+	_, root, _ := outputFixture(t)
+
+	err := runDashboard(root, []string{"--port", "70000"})
+	if err == nil || err.Error() != "70000 is not a port; pick one from 1 to 65535" {
+		t.Fatalf("err = %v", err)
 	}
 }

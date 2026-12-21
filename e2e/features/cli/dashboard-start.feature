@@ -10,3 +10,10 @@ Feature: the start of the dashboard
     Given a project and a port that another process holds
     When the human starts the dashboard on that port
     Then the start fails and says that the port is taken and how to pick another
+    And the message names the command once
+
+  Scenario: a number that is not a port is refused as one
+    Given a project
+    When the human starts the dashboard on the port 70000
+    Then the start fails and says that 70000 is not a port and names the range
+    And the message does not say that a port is taken
