@@ -335,22 +335,38 @@ type FailedMove struct {
 	Time time.Time
 }
 
-// FailedMove returns the last triggered move from the current status of t
-// whose action failed, or nil when there is none: a move that was made, or any
+// FailedMove returns the latest failed action of a triggered move from the
+// current status of t, or nil when there is none: a move that was made, or any
 // other change of status, ends it.
 func (t *Task) FailedMove() *FailedMove {
-	f := t.facts.failed
-	if f.seq == 0 || f.seq <= t.SinceSeq {
+	var best *failedFact
+	for i := range t.facts.failed {
+		if f := &t.facts.failed[i]; f.seq > t.SinceSeq && (best == nil || f.seq > best.seq) {
+			best = f
+		}
+	}
+	if best == nil {
 		return nil
 	}
-	return &FailedMove{On: f.on, To: f.to, Transition: f.transition, Action: f.action, Output: f.errOutput, Seq: f.seq, Time: f.at}
+	return &FailedMove{On: best.on, To: best.to, Transition: best.transition, Action: best.action, Output: best.errOutput, Seq: best.seq, Time: best.at}
 }
 
 // repeatsFailure reports whether r, the failed action of a triggered move, is
-// the failure that t already has: the same action and the same output.
+// the last failure of that move since t entered its status: the same action
+// and the same output.
 func (t *Task) repeatsFailure(r ActionRan) bool {
-	f := t.FailedMove()
-	return f != nil && f.Action == r.Action && f.On == r.On && f.To == r.To && f.Output == r.Error
+	for _, f := range t.facts.failed {
+		if f.seq > t.SinceSeq && f.on == r.On && f.to == r.To && f.transition == r.Transition {
+			return f.action == r.Action && f.errOutput == r.Error
+		}
+	}
+	return false
+}
+
+// changesTask reports whether r, an action that passed, changed the task: its
+// workdir, its branch or a session.
+func (r ActionRan) changesTask() bool {
+	return r.Workdir != "" || r.Branch != "" || r.BranchFrom != "" || r.ClearWorkdir || r.ClearBranch || r.Spawned != "" || r.SpawnRef != ""
 }
 
 // failedMoves returns the tasks of s that have a [Task.FailedMove], in board
@@ -375,7 +391,7 @@ func writeFailedMoves(b *strings.Builder, tasks []*Task) {
 	b.WriteString("### Failed moves\n\n")
 	for _, t := range tasks {
 		f := t.FailedMove()
-		fmt.Fprintf(b, "- **%s** %s: the move `%s -> %s` (on %s) waits: its action `%s` failed at %s. A poll tries it again at every pass and makes the move when the action passes.\n\n",
+		fmt.Fprintf(b, "- **%s** %s: the move `%s -> %s` (on %s) waits: its action `%s` failed at %s. A poll tries it again at each pass where the trigger fires, and makes the move when the action passes.\n\n",
 			t.ID, cell(t.Title), t.Status, f.To, f.On, f.Action, stamp(f.Time))
 		for line := range strings.SplitSeq(f.Output, "\n") {
 			fmt.Fprintf(b, "  > %s\n", line)

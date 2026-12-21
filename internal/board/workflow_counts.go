@@ -53,6 +53,9 @@ func (p *Project) WorkflowCounts(s *State) (map[string]WorkflowCounts, error) {
 	for _, n := range v.Needs {
 		addNeedsYou(n.ID)
 	}
+	for _, f := range v.Failed {
+		addNeedsYou(f.ID)
+	}
 	for _, q := range v.Questions {
 		addNeedsYou(q.ID)
 	}

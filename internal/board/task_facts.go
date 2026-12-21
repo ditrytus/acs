@@ -20,10 +20,12 @@ type eventFacts struct {
 	ask  askFact
 	note string
 
-	failed failedFact
+	// failed holds the last failed action of each triggered move, by the
+	// trigger, the target and the transition.
+	failed []failedFact
 }
 
-// failedFact is the last failed action of a triggered move that the task
+// failedFact is the last failed action of one triggered move that the task
 // recorded.
 type failedFact struct {
 	seq                                   int
@@ -71,7 +73,12 @@ func (f *eventFacts) apply(e eventlog.Event) {
 	if e.ShortType() == TypeActionRan {
 		var d ActionRan
 		if e.DecodeData(&d) == nil && !d.Pass && d.On != "" {
-			f.failed = failedFact{seq: e.Seq(), at: e.Time, action: d.Action, on: d.On, to: d.To, transition: d.Transition, errOutput: d.Error}
+			nf := failedFact{seq: e.Seq(), at: e.Time, action: d.Action, on: d.On, to: d.To, transition: d.Transition, errOutput: d.Error}
+			if i := slices.IndexFunc(f.failed, func(o failedFact) bool { return o.sameMove(nf) }); i >= 0 {
+				f.failed[i] = nf
+			} else {
+				f.failed = append(f.failed, nf)
+			}
 		}
 	}
 	if text, ok := noteText(e); ok {
@@ -126,7 +133,13 @@ func (f *eventFacts) spawnRecords() []*spawnRecord {
 	return out
 }
 
+// sameMove reports whether o is a failure of the same triggered move as f.
+func (f failedFact) sameMove(o failedFact) bool {
+	return f.on == o.on && f.to == o.to && f.transition == o.transition
+}
+
 func (f eventFacts) clone() eventFacts {
+	f.failed = slices.Clone(f.failed)
 	f.spawns = slices.Clone(f.spawns)
 	return f
 }
