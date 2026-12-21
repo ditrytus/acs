@@ -77,10 +77,21 @@ type Server struct {
 func New(p *board.Project, port int) (*Server, error) {
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		return nil, err
+		return nil, &ListenError{Port: port, Err: err}
 	}
 	return newServer(p, ln)
 }
+
+// ListenError is the error of [New] when the port cannot be bound, as opposed
+// to an error from reading the board.
+type ListenError struct {
+	Port int
+	Err  error
+}
+
+func (e *ListenError) Error() string { return e.Err.Error() }
+
+func (e *ListenError) Unwrap() error { return e.Err }
 
 // newServer builds a [Server] around an already-bound listener, so a test
 // can hand it an ephemeral port and inspect its address.

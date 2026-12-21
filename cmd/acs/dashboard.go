@@ -47,8 +47,12 @@ func runDashboard(dir string, args []string) error {
 		return err
 	}
 	srv, err := dashboard.New(p, *port)
+	var listenErr *dashboard.ListenError
+	if errors.As(err, &listenErr) {
+		return fmt.Errorf("acs dashboard: port %d is taken (%w); pick a free one with --port N", listenErr.Port, err)
+	}
 	if err != nil {
-		return fmt.Errorf("acs dashboard: port %d is taken (%w); pick a free one with --port N", *port, err)
+		return err
 	}
 	fmt.Println(srv.URL())
 	if *open {
