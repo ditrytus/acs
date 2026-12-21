@@ -89,8 +89,10 @@ type ListenError struct {
 	Err  error
 }
 
+// Error returns the text of the listen error.
 func (e *ListenError) Error() string { return e.Err.Error() }
 
+// Unwrap returns the error that the listen gave.
 func (e *ListenError) Unwrap() error { return e.Err }
 
 // newServer builds a [Server] around an already-bound listener, so a test
