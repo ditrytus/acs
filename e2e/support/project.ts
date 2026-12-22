@@ -859,9 +859,25 @@ export class Project {
     }
   }
 
-  // tabsOpened is how many tabs acs has opened in cmux so far.
-  async tabsOpened(): Promise<number> {
-    return (await this.cmuxCalls()).filter(([command]) => command === 'rename-tab').length;
+  // holdFakeCmux makes each call of command to the fake cmux hang until the
+  // project is removed. It returns a check of whether such a call has come.
+  async holdFakeCmux(command: string): Promise<() => boolean> {
+    const cmux = join(this.cmux!.bin, 'cmux');
+    const held = join(this.cmux!.bin, 'held');
+    await rm(cmux);
+    await writeFile(
+      cmux,
+      `#!/bin/sh
+if [ "$1" = ${command} ]; then
+  : >'${held}'
+  while [ -e '${held}' ]; do sleep 0.1; done
+  exit 1
+fi
+exec '${fakeCmuxBinary}' "$@"
+`,
+      { mode: 0o755 },
+    );
+    return () => existsSync(held);
   }
 
   // editFakeCmux changes what the fake cmux holds, to set up a state that

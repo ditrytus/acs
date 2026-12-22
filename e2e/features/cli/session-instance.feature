@@ -35,7 +35,7 @@ Feature: A status with instance new gets a fresh session on every entry
   Scenario: another role's session on the task is left alone
     Given a task "Two roles" in in-review with a live reviewer session and a live deployer session
     When the coordinator moves the task into rollout with agent.spawn
-    Then the reviewer's tab was neither asked nor closed
+    Then nothing was typed into the reviewer's tab, and it is still open
     And a deployer session with a new tab is started for the task
 
   Scenario: a move that replaces a session types nothing into it
@@ -76,7 +76,7 @@ Feature: A status with instance new gets a fresh session on every entry
 
   Scenario: a project is removed whole when its scenario ends while a replacement session still starts
     Given a task "Long" in in-development with a developer session that is alive
-    When the human runs acs spawn on it with --force-new and the scenario ends before the replacement has started
+    When the human forces a new session and the scenario ends before the replacement has started
     Then the folder of the project is gone
     And no process of the project is left
 

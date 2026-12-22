@@ -170,10 +170,7 @@ Then("the replacement starts, and the fake cmux received no send to the first se
 
 When('the human runs acs spawn on it with --force-new and {word} {word}', async ({ world }, flag: string, value: string) => {
   world.noted.set('flag', flag);
-  const outcome = await world.project.acs('spawn', world.current, '--force-new', flag, value).then(
-    () => ({ code: 0, stderr: '' }),
-    (err: { code: number; stderr: string }) => ({ code: err.code, stderr: err.stderr }),
-  );
+  const outcome = await world.project.acsOutcome('spawn', world.current, '--force-new', flag, value);
   world.noted.set('outcome', JSON.stringify(outcome));
 });
 
@@ -196,7 +193,7 @@ Then('no launcher resumes a session', async ({ world }) => {
   for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/--resume/);
 });
 
-Then("the reviewer's tab was neither asked nor closed", async ({ world }) => {
+Then("nothing was typed into the reviewer's tab, and it is still open", async ({ world }) => {
   const [reviewer] = notedTabs(world).reviewer;
   expect(await sendTargets(world)).not.toContain(reviewer);
   expect(Object.values(await tabsOfTask(world)).flat()).toContain(reviewer);
@@ -233,10 +230,17 @@ Then('it does not say that the session waits for a permission', async ({ world }
   expect(await developerLine(world, world.current)).not.toContain('permission');
 });
 
-When('the human runs acs spawn on it with --force-new and the scenario ends before the replacement has started', async ({ world }) => {
-  const before = (await world.project.cmuxCalls()).length;
-  world.project.acs('spawn', world.current, '--force-new').catch(() => {});
-  await expect.poll(async () => (await world.project.cmuxCalls()).length, { intervals: [20] }).toBeGreaterThan(before);
+// The replacement is held where acs opens its tab, so that the spawn still
+// runs when the project is removed.
+When('the human forces a new session and the scenario ends before the replacement has started', async ({ world }) => {
+  const held = await world.project.holdFakeCmux('new-surface');
+  let finished = false;
+  world.project
+    .acs('spawn', world.current, '--force-new')
+    .catch(() => {})
+    .finally(() => (finished = true));
+  await expect.poll(held, { intervals: [20] }).toBe(true);
+  expect(finished).toBe(false);
   await world.project.dispose();
 });
 

@@ -328,9 +328,10 @@ owner's own `cwd` field; without it, [Where a session works](profile-reference.m
 decides. `--permission-mode` picks the session's permission mode; the
 default depends on the harness. `--force-new`, human only, starts a
 session although the log shows one is live, for a session that hangs.
-The new session starts at once: acs types nothing into the live session
-and does not wait for its turn to end. The same is true when the
-`agents.close` action or `instance: new` closes a live session.
+The new session starts at once. acs types nothing into the old session
+and does not close it: close its tab yourself, or two sessions work on
+the task. The `agents.close` action and `instance: new` close a live
+session, also with no message and no wait for its turn to end.
 `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs spawn` would
 otherwise pick by machine. In cmux the session is a tab, named by its
 agent type, of the one workspace of the task, titled `EMOJI ID`; a
@@ -370,7 +371,8 @@ why. A harness that cannot resume the recorded ID is a refusal instead,
 naming `--force-new` as the way past it. `--permission-mode` picks the
 session's permission mode; the default depends on the harness.
 `--force-new` skips the live check and the resume, and starts a session
-regardless, for one that hangs. `ACS_BACKEND=cmux|terminal|none`
+regardless, for one that hangs. It does not close the old session: close
+its tab yourself, or two sessions work at once. `ACS_BACKEND=cmux|terminal|none`
 overrides the backend `acs start` would otherwise pick by machine, the
 way it does for `acs spawn`. See [Start a new
 project](start-a-project.md#start-the-coordinator) and
