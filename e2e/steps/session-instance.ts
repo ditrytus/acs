@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
@@ -75,51 +75,113 @@ Given('a task {string} in rollout with a live reviewer session and a live deploy
   await liveSession(world, 'deployer');
   await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-review');
   await liveSession(world, 'reviewer');
-  let finished = false;
-  const pending = world.project
-    .acsAs('coordinator', world.current, 'move', world.current, 'rollout')
-    .finally(() => (finished = true));
-  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
   await liveSession(world, 'deployer');
-  world.noted.set('live sessions', JSON.stringify(['reviewer', 'deployer']));
 });
 
 When('the task moves out of rollout and back in, with agent.spawn on the move back', async ({ world }) => {
   await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-review');
   await noteTabs(world);
-  let finished = false;
-  const pending = world.project
-    .acsAs('coordinator', world.current, 'move', world.current, 'rollout')
-    .finally(() => (finished = true));
-  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
 });
 
 When('the coordinator moves the task into rollout with agent.spawn', async ({ world }) => {
   await noteTabs(world);
-  let finished = false;
-  const pending = world.project
-    .acsAs('coordinator', world.current, 'move', world.current, 'rollout')
-    .finally(() => (finished = true));
-  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
 });
 
 When('the human runs acs spawn on the task for the deployer', async ({ world }) => {
   await noteTabs(world);
-  let finished = false;
-  const pending = world.project
-    .acs('spawn', world.current, '--handoff-timeout', '10s')
-    .finally(() => (finished = true));
-  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+  await world.project.acs('spawn', world.current);
 });
 
-Then('the first deployer session is asked for a handoff note and closed, with a session.closed event on the task', async ({ world }) => {
-  const [first] = notedTabs(world).deployer;
-  expect(await sendTargets(world)).toEqual([first]);
-  const now = Object.values(await tabsOfTask(world)).flat();
-  expect(now).not.toContain(first);
+async function expectClosedUntyped(world: World, agent: string): Promise<void> {
+  const [first] = notedTabs(world)[agent];
+  expect(await sendTargets(world)).not.toContain(first);
+  expect(Object.values(await tabsOfTask(world)).flat()).not.toContain(first);
   const history = await world.project.history(world.current);
   const closedAfter = history.filter((e) => e.type === 'session.closed' && Number(e.sequence) > Number(world.noted.get('instance seq')));
   expect(closedAfter).toHaveLength(1);
+}
+
+Then(
+  'the first {word} session is closed, with a session.closed event on the task, and no message was typed into it',
+  async ({ world }, agent: string) => {
+    await expectClosedUntyped(world, agent);
+  },
+);
+
+Then('the deployer session is closed, and no message was typed into it', async ({ world }) => {
+  await expectClosedUntyped(world, 'deployer');
+});
+
+// The e2e profile has no reader, so the step gives in-review to one that
+// starts fresh on every entry.
+Given('a task {string} in in-development with a reader session that is alive', async ({ world }, title: string) => {
+  await world.project.replaceInProfile(
+    'in-review:      {category: active, owner: reviewer, instance: reuse}',
+    'in-review:      {category: active, owner: reader, instance: new}',
+  );
+  await world.project.replaceInProfile('  reviewer:    {model: sonnet, limit: 1}', '  reviewer:    {model: sonnet, limit: 1}\n  reader:      {model: sonnet, limit: 1}');
+  await writeFile(join(world.project.dir, 'agents', 'reader.md'), 'You read.\n');
+  const id = await world.project.createTask(title, { type: 'session' });
+  world.remember(title, id);
+  await world.project.acsAs('coordinator', id, 'move', id, 'in-development');
+  await liveSession(world, 'developer');
+  await world.project.acsAs('developer', id, 'move', id, 'in-review');
+  await liveSession(world, 'reader');
+  let finished = false;
+  const pending = world.project.acsAs('coordinator', id, 'move', id, 'in-development').finally(() => (finished = true));
+  await Promise.all([pending, world.project.confirmWake('developer', id, () => finished)]);
+  await noteTabs(world);
+});
+
+Given('a task {string} in rollout with a deployer session that is alive', async ({ world }, title: string) => {
+  await startInRollout(world, title);
+  await liveSession(world, 'deployer');
+  await noteTabs(world);
+});
+
+When('the coordinator finishes {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('coordinator', id, 'move', id, 'done');
+});
+
+Then("the replacement starts, and its first message says nothing about a predecessor's note", async ({ world }) => {
+  const tabs = (await tabsOfTask(world)).reader ?? [];
+  expect(tabs).toHaveLength(1);
+  expect(notedTabs(world).reader).not.toContain(tabs[0]);
+  const dir = join(world.project.dir, 'prompts');
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sh'));
+  for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/hand-?off|predecessor/i);
+});
+
+When('the human runs acs spawn on it with --force-new', async ({ world }) => {
+  await noteTabs(world);
+  await world.project.acs('spawn', world.current, '--force-new');
+});
+
+Then("the replacement starts, and the fake cmux received no send to the first session's tab", async ({ world }) => {
+  const [first] = notedTabs(world).developer;
+  const now = (await tabsOfTask(world)).developer ?? [];
+  expect(now).toHaveLength(1);
+  expect(now).not.toContain(first);
+  expect(await sendTargets(world)).not.toContain(first);
+});
+
+When('the human runs acs spawn on it with --force-new and {word} {word}', async ({ world }, flag: string, value: string) => {
+  world.noted.set('flag', flag);
+  const outcome = await world.project.acs('spawn', world.current, '--force-new', flag, value).then(
+    () => ({ code: 0, stderr: '' }),
+    (err: { code: number; stderr: string }) => ({ code: err.code, stderr: err.stderr }),
+  );
+  world.noted.set('outcome', JSON.stringify(outcome));
+});
+
+Then('the command is refused and names the flag as unknown', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain(`flag provided but not defined: ${world.noted.get('flag')!.slice(1)}`);
 });
 
 Then('a deployer session with a new tab is started for the task', async ({ world }) => {
@@ -172,8 +234,10 @@ Then('it does not say that the session waits for a permission', async ({ world }
   expect(await developerLine(world, world.current)).not.toContain('permission');
 });
 
-When('the scenario ends before the replacement has started', async ({ world }) => {
-  await expect.poll(async () => (await sendTargets(world)).length, { intervals: [20] }).toBeGreaterThan(0);
+When('the human runs acs spawn on it with --force-new and the scenario ends before the replacement has started', async ({ world }) => {
+  const before = (await world.project.cmuxCalls()).length;
+  world.project.acs('spawn', world.current, '--force-new').catch(() => {});
+  await expect.poll(async () => (await world.project.cmuxCalls()).length, { intervals: [20] }).toBeGreaterThan(before);
   await world.project.dispose();
 });
 

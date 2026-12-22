@@ -1,7 +1,7 @@
 @slow
 Feature: A status with instance new gets a fresh session on every entry
   In a status whose instance is new, a move or acs spawn closes the owner's
-  live session on the task, after a handoff request, and starts a new one.
+  live session on the task at once, and starts a new one.
   A status whose instance is reuse wakes the live session.
 
   Background:
@@ -10,7 +10,7 @@ Feature: A status with instance new gets a fresh session on every entry
   Scenario: a move into an instance-new status replaces the live session
     Given a task "Redeploy" in rollout with a live deployer session
     When the task moves out of rollout and back in, with agent.spawn on the move back
-    Then the first deployer session is asked for a handoff note and closed, with a session.closed event on the task
+    Then the first deployer session is closed, with a session.closed event on the task, and no message was typed into it
     And a deployer session with a new tab is started for the task
 
   Scenario: a move into an instance-reuse status wakes the live session
@@ -29,7 +29,7 @@ Feature: A status with instance new gets a fresh session on every entry
   Scenario: acs spawn by hand follows the status
     Given a task "By hand" in rollout with a live deployer session
     When the human runs acs spawn on the task for the deployer
-    Then the first deployer session is asked for a handoff note and closed, with a session.closed event on the task
+    Then the first deployer session is closed, with a session.closed event on the task, and no message was typed into it
     And a deployer session with a new tab is started for the task
 
   Scenario: another role's session on the task is left alone
@@ -38,20 +38,26 @@ Feature: A status with instance new gets a fresh session on every entry
     Then the reviewer's tab was neither asked nor closed
     And a deployer session with a new tab is started for the task
 
-  # The wait for a turn that never starts, with its one retry, is long by itself.
-  @slow
-  Scenario: a handoff request that starts no turn ends the wait at once
-    Given a task "Silent" in in-development with a developer session that is alive
-    When the human runs acs spawn on it with --force-new and --handoff-timeout 2m
-    And no turn starts in that session
-    Then the fake cmux received a send-key enter twice on that tab
-    And the replacement starts well within the timeout, and its first message says that the session did not take the request
+  Scenario: a move that replaces a session types nothing into it
+    Given a task "Swap" in in-development with a reader session that is alive
+    When the developer hands "Swap" over
+    Then the first reader session is closed, with a session.closed event on the task, and no message was typed into it
+    And the replacement starts, and its first message says nothing about a predecessor's note
 
-  Scenario: a confirmed handoff request waits for the end of the turn
-    Given a task "Handoff" in in-development with a developer session that is alive
+  Scenario: a move that closes the sessions of a task types nothing into them
+    Given a task "Finish" in rollout with a deployer session that is alive
+    When the coordinator finishes "Finish"
+    Then the deployer session is closed, and no message was typed into it
+
+  Scenario: a forced spawn replaces the session at once
+    Given a task "Forced" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new
+    Then the replacement starts, and the fake cmux received no send to the first session's tab
+
+  Scenario: the flag for the wait is gone
+    Given a task "Flag" in in-development with a developer session that is alive
     When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
-    And the session starts a turn with the request
-    Then the replacement does not start before a session.stopped of that session is logged
+    Then the command is refused and names the flag as unknown
 
   Scenario: a session that was started again outside acs counts as alive
     Given a task "First" in in-development with a developer session that waits for a permission
@@ -69,9 +75,8 @@ Feature: A status with instance new gets a fresh session on every entry
     Then acs show says the developer session of "First" is alive
 
   Scenario: a project is removed whole when its scenario ends while a replacement session still starts
-    Given a task "Handoff" in in-development with a developer session that is alive
-    When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
-    And the scenario ends before the replacement has started
+    Given a task "Long" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and the scenario ends before the replacement has started
     Then the folder of the project is gone
     And no process of the project is left
 
