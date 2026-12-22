@@ -16,7 +16,7 @@ type WorkflowCounts struct {
 // [WorkflowCounts.Active] tallies each task whose current
 // status category is [profile.CategoryActive]; [WorkflowCounts.NeedsYou]
 // tallies the task-bound entries of [Project.NeedsYouView] — Waiting,
-// Silent, Needs, Questions and Assumptions — by the workflow of the task each one
+// Silent, Needs, Failed, Questions and Assumptions — by the workflow of the task each one
 // names. [NeedsYouView.Unwatched] names an agent type, not a task, so it
 // never enters either count. A workflow with neither is absent from the
 // map; the dashboard reads a missing entry as zero.

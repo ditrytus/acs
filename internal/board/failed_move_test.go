@@ -26,9 +26,11 @@ workflows:
       review: {category: active, owner: human}
       back:   {category: active, owner: coordinator}
       other:  {category: active, owner: coordinator}
+      manual: {category: active, owner: coordinator}
     transitions:
       - {from: review, to: back, on: ta, actions: [agents.close, boom-a]}
       - {from: review, to: other, on: tb, actions: [boom-b]}
+      - {from: review, to: manual, restrict: human, actions: [boom-a]}
 `
 
 func failedMoveProject(t *testing.T) (*Project, string) {
@@ -163,8 +165,11 @@ func TestFailedMoveOfAPersonIsNotAFailedMove(t *testing.T) {
 	t.Parallel()
 	p, _ := failedMoveProject(t)
 	task := mustCreate(t, p, "work")
-	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "back", Force: false}); err == nil {
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "manual"}); err == nil {
 		t.Fatal("the move must fail")
+	}
+	if n := failedLines(t, p, task.ID); n != 1 {
+		t.Fatalf("failed action lines = %d, want the one failed action.ran of the person's move", n)
 	}
 	s, _ := p.State()
 	if f := s.Tasks[task.ID].FailedMove(); f != nil {
@@ -192,5 +197,33 @@ func TestRepeatedFailureStillWritesWhatAPassedActionChanged(t *testing.T) {
 	}
 	if n := failedLines(t, p, task.ID); n != 1 {
 		t.Fatalf("failed action lines = %d, want 1", n)
+	}
+}
+
+func TestChangedByIsFalseForAnActionThatFindsItsWorkDone(t *testing.T) {
+	t.Parallel()
+	task := &Task{Workdir: "/w", Branch: "b", BranchFrom: "main", Sessions: []Session{{Ref: "r1"}, {Ref: "r0", Closed: true}}}
+	for _, c := range []struct {
+		name string
+		r    ActionRan
+		want bool
+	}{
+		{"same workdir and branch", ActionRan{Workdir: "/w", Branch: "b", BranchFrom: "main"}, false},
+		{"new workdir", ActionRan{Workdir: "/x"}, true},
+		{"new branch", ActionRan{Branch: "c"}, true},
+		{"clear of a workdir that is there", ActionRan{ClearWorkdir: true}, true},
+
+		{"a live session that is found", ActionRan{Spawned: "developer", SpawnRef: "r1"}, false},
+		{"a closed session that is spawned again", ActionRan{Spawned: "developer", SpawnRef: "r0"}, true},
+		{"a new session", ActionRan{Spawned: "developer", SpawnRef: "r2"}, true},
+		{"nothing", ActionRan{}, false},
+	} {
+		if got := task.changedBy(c.r); got != c.want {
+			t.Errorf("%s: changedBy = %v, want %v", c.name, got, c.want)
+		}
+	}
+	empty := &Task{}
+	if empty.changedBy(ActionRan{ClearWorkdir: true, ClearBranch: true}) {
+		t.Error("a clear of a task with no workdir and no branch changes nothing")
 	}
 }

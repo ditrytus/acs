@@ -292,7 +292,8 @@ type ActionRan struct {
 
 	// On, To and Transition name the triggered move that ran the action:
 	// the trigger, the target status and the transition. They are empty
-	// for an action of a move that a person or an agent made.
+	// for an action of a move that a person or an agent made, and for an
+	// attempt of a triggered move that a signal interrupted.
 	On         string `json:"on,omitempty"`
 	To         string `json:"to,omitempty"`
 	Transition string `json:"transition,omitempty"`

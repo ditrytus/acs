@@ -435,7 +435,8 @@ var errTaskMoved = errors.New("the task moved after the caller read it")
 // move that a trigger fires ([Move.On]) records a failed action only when its
 // action or output differs from the last failure of that move since the task
 // entered its status; it then writes no event of a check, and none of a passed
-// action that changed nothing on the task. The error is returned either way.
+// action that changed nothing on the task (see [Task.changedBy]). The error
+// is returned either way.
 //
 // A move into a done-category status also returns each task that waits on
 // m.ID through a [profile.InterruptTask] interrupt, running agent.spawn for
@@ -531,7 +532,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			added = append(added, e)
 		}
 		for i, r := range actionsRan {
-			if repeat && (i == len(actionsRan)-1 || !r.changesTask()) {
+			if repeat && (i == len(actionsRan)-1 || !t.changedBy(r)) {
 				continue
 			}
 			e, err := p.event(a, TypeActionRan, t.ID, r)

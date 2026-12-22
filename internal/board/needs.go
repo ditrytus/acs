@@ -363,10 +363,23 @@ func (t *Task) repeatsFailure(r ActionRan) bool {
 	return false
 }
 
-// changesTask reports whether r, an action that passed, changed the task: its
-// workdir, its branch or a session.
-func (r ActionRan) changesTask() bool {
-	return r.Workdir != "" || r.Branch != "" || r.BranchFrom != "" || r.ClearWorkdir || r.ClearBranch || r.Spawned != "" || r.SpawnRef != ""
+// changedBy reports whether r, an action that passed, changes t: it gives the
+// workdir or the branch a new value, clears one that t has, or names a session
+// that t does not have. An action that finds its work done returns the same
+// values, and changes nothing.
+func (t *Task) changedBy(r ActionRan) bool {
+	switch {
+	case r.Workdir != "" && r.Workdir != t.Workdir,
+		r.Branch != "" && r.Branch != t.Branch,
+		r.BranchFrom != "" && r.BranchFrom != t.BranchFrom,
+		r.ClearWorkdir && t.Workdir != "",
+		r.ClearBranch && t.Branch != "":
+		return true
+	}
+	if r.SpawnRef == "" && r.Spawned == "" {
+		return false
+	}
+	return !slices.ContainsFunc(t.Sessions, func(s Session) bool { return s.Ref == r.SpawnRef && !s.Closed })
 }
 
 // failedMoves returns the tasks of s that have a [Task.FailedMove], in board
