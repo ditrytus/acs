@@ -68,10 +68,6 @@ type sessionDecision struct {
 	// 1234" or "found by name".
 	Reason string
 
-	// handedOff is set when the caller already asked this session for a
-	// handoff note, so [Project.retireDead] does not ask again.
-	handedOff bool
-
 	// replaced is set when the session is alive but instance: new replaces
 	// it: [Project.retireDead] closes it and records no session.ended, and
 	// [Project.startOrRevive] reports a replacement, not a dead session.
@@ -294,11 +290,6 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 	var done []closed
 	position := 0
 	seen := map[string]bool{}
-	if subject != "" && !d.handedOff && d.Ref != "" && d.Hook != nil && d.Hook.pid > 0 && !p.harnessGone(d.Hook) {
-		if _, err := p.requestHandoff(ctx, b, d.Ref, plan.Place, plan.Agent, subject, p.HandoffTimeout); err != nil {
-			return 0, err
-		}
-	}
 	if placer, ok := b.(Placer); ok {
 		titled, err := placer.Titled(ctx, plan.Place)
 		if err != nil {

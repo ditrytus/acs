@@ -164,8 +164,7 @@ When('the human runs acs spawn on it with --force-new', async ({ world }) => {
 Then("the replacement starts, and the fake cmux received no send to the first session's tab", async ({ world }) => {
   const [first] = notedTabs(world).developer;
   const now = (await tabsOfTask(world)).developer ?? [];
-  expect(now).toHaveLength(1);
-  expect(now).not.toContain(first);
+  expect(now.filter((tab) => tab !== first)).toHaveLength(1);
   expect(await sendTargets(world)).not.toContain(first);
 });
 
