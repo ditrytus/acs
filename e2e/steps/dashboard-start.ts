@@ -47,7 +47,8 @@ Then('the message names the command once', async ({ world }) => {
 });
 
 When('an agent starts the dashboard', async ({ world }) => {
-  // A development build serves a fixture to an agent, so the mark goes.
+  // A development build lets an agent start the dashboard of a fixture, so the
+  // step removes the fixture mark.
   await world.project.unmarkFixture();
   const { code, stderr } = await world.project.acsAsOutcome('developer', '', 'dashboard');
   world.noted.set('code', String(code));

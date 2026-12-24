@@ -239,7 +239,7 @@ When('the human runs acs start', async ({ world }) => {
 
 When('the human runs acs up', async ({ world }) => {
   const { code, stdout, stderr } = await world.project.acsOutcome('up');
-  // Only a scenario that sets up a failure reads the outcome of one.
+  // acs up must succeed, unless the scenario set up a failure.
   if (!world.noted.has('up fails')) expect(code, stderr).toBe(0);
   world.noted.set('command', 'up');
   world.noted.set('code', String(code));
@@ -252,9 +252,7 @@ Given('a project with a session that acs up cannot bring back', async ({ world }
   await startTask(world, 'Gone');
   await endSession(world, 'developer');
   const fault = { message: 'cmux is gone' };
-  await world.project.editFakeCmux((state) => {
-    state.faults = { 'new-surface': fault, 'new-workspace': fault };
-  });
+  await breakCmux(world, { 'new-surface': fault, 'new-workspace': fault });
   world.noted.set('up fails', 'yes');
 });
 
