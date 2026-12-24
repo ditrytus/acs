@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"syscall"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/dashboard"
@@ -36,10 +37,10 @@ func runDashboard(dir string, args []string) error {
 	if *port == 0 {
 		*port = dashboard.DefaultPort(p.Config.Name)
 	}
+	if *port < 1 || *port > 65535 {
+		return fmt.Errorf("%d is not a port; pick one from 1 to 65535", *port)
+	}
 	if *url {
-		if *port < 1 || *port > 65535 {
-			return fmt.Errorf("%d is not a port; pick one from 1 to 65535", *port)
-		}
 		fmt.Println(dashboard.Address(*port))
 		return nil
 	}
@@ -47,8 +48,12 @@ func runDashboard(dir string, args []string) error {
 		return err
 	}
 	srv, err := dashboard.New(p, *port)
+	var listenErr *dashboard.ListenError
+	if errors.As(err, &listenErr) {
+		return listenFailure(listenErr)
+	}
 	if err != nil {
-		return fmt.Errorf("acs dashboard: port %d is taken (%w); pick a free one with --port N", *port, err)
+		return err
 	}
 	fmt.Println(srv.URL())
 	if *open {
@@ -87,4 +92,13 @@ func openBrowser(url string) error {
 		cmd = exec.Command(dashboard.SystemOpener(), url)
 	}
 	return cmd.Start()
+}
+
+// listenFailure words a failed listen: it says that the port is taken only
+// when the address is in use.
+func listenFailure(err *dashboard.ListenError) error {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("port %d is taken (%w); pick a free one with --port N", err.Port, err)
+	}
+	return err
 }
