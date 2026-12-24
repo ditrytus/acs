@@ -138,7 +138,7 @@ func runHooks(dir string, args []string) error {
 	case "uninstall":
 		states, err = board.UninstallHooks(h, hooksDir, root)
 	default:
-		return fmt.Errorf("acs hooks: %q is not a known sub-command (known: install, status, uninstall)", sub)
+		return fmt.Errorf("%q is not a known sub-command (known: install, status, uninstall)", sub)
 	}
 	if err != nil {
 		return err

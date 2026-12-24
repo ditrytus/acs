@@ -160,7 +160,7 @@ type upMember struct {
 // every line goes to emit as it is decided. Up is for a human only.
 func (p *Project) Up(ctx context.Context, a Actor, b Backend, opts UpOptions, emit func(UpLine)) ([]UpLine, error) {
 	if !a.IsHuman() {
-		return nil, errors.New("acs up is for a human only; an agent's own shell must not start sessions")
+		return nil, errors.New("for a human only; an agent's own shell must not start sessions")
 	}
 	s, err := p.State()
 	if err != nil {

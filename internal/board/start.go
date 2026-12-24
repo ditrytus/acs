@@ -102,7 +102,7 @@ func (p *Project) PlanStart(name, permissionMode string) (SpawnPlan, error) {
 // --force-new.
 func (p *Project) Start(ctx context.Context, a Actor, b Backend, name, permissionMode string, forceNew bool) (SpawnResult, error) {
 	if !a.IsHuman() {
-		return SpawnResult{}, errors.New("acs start is for a human only; an agent's own shell must not start a project session")
+		return SpawnResult{}, errors.New("for a human only; an agent's own shell must not start a project session")
 	}
 	plan, err := p.PlanStart(name, permissionMode)
 	if err != nil {
