@@ -116,11 +116,14 @@ func (p *Project) Poll() (PollResult, error) {
 	return p.poll("acs poll", nil)
 }
 
+// passByRelay is the [PollPass.By] of a pass of the relay.
+const passByRelay = "acs relay"
+
 // RelayPass is [Project.Poll] for `acs relay`: the pass and its moves take
 // their states from read, so that a process that runs many passes reads the
 // log once ([Follower.Next]).
 func (p *Project) RelayPass(read func() (*State, error)) (PollResult, error) {
-	return p.poll("acs relay", read)
+	return p.poll(passByRelay, read)
 }
 
 // poll is [Project.Poll] for the command by. With waitRead set, the pass and

@@ -8,4 +8,6 @@ if [ -f "$ACS_BOARD/delay-$ACS_TASK" ]; then
   sleep "$(cat "$ACS_BOARD/delay-$ACS_TASK")"
 fi
 while [ -f "$ACS_BOARD/hold-$ACS_TASK" ]; do sleep 0.05; done
+# While probe-fails-TASK exists, the probe fails: exit 1 only says no.
+[ ! -f "$ACS_BOARD/probe-fails-$ACS_TASK" ] || exit 3
 test -e "$ACS_BOARD/conflict-$ACS_TASK"

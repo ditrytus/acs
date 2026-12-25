@@ -75,7 +75,7 @@ func init() {
 		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION] [--settle DURATION] [--every-event] [--full] | --cursor | --reset-cursor[=SEQ]", "Block until a different actor's event, then print it", runWait},
 		{"poll", "[--last]", "Run each task's triggers once, and move a task whose probe fired; --last prints the record of the last pass", runPoll},
 		{"relay", "", "Run the triggers of the board at an interval, with no agent, until stopped; one relay for each board", runRelay},
-		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
+		{"workflow", "[TASK-TYPE...]", "Show a workflow as a Mermaid state diagram", runWorkflow},
 		{"check", "[FILE | DIR...] | --event SEQ", "Validate a profile file, or a project's log against its profile, one or several projects at once, the scripts that the profile and acs.yaml name, and the acs move commands that the prose names; --event prints one event whole, even if the fold refuses it", runCheck},
 		{"profile", "migrate FILE | show [--merged] [--origin]", "Rewrite a profile's deprecated transitions list, or show it merged over its extends chain", runProfile},
 		{"repair", "", "Remove a partial last line from the log", runRepair},
