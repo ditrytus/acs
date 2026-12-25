@@ -298,9 +298,9 @@ an item of a type, which outcomes close it, and who chooses each. The log
 holds two events, `item.opened` and `item.closed`, and the ID of an item is
 the sequence number of the event that opened it. An item of a type with
 [`holds`](profile-reference.md#holds) refuses moves of its task while it is
-open: see [Transitions](#transitions). A move into a `done` status closes each
-open item that [holds](profile-reference.md#holds) the task as withdrawn; each
-other item stays open. `acs item` opens, closes and lists
+open: see [Transitions](#transitions). A move into a `done` status withdraws
+each open item that [holds](profile-reference.md#holds) the task; each other
+item stays open. `acs item` opens, closes and lists
 items; see the [command reference](command-reference.md#acs-item). The engine names
 one type itself, `assumption`, for the old assumption events of a log. The root
 profile gives that type the commands `assume`, `ack`, `reject` and `withdraw`.

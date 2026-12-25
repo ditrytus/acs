@@ -29,8 +29,8 @@ func TestTheItemEventsAreOnTheStay(t *testing.T) {
 	}
 }
 
-// A move into a done status writes the withdrawals of the open items before the
-// move, because the move closes the trace.
+// A move into a done status writes the withdrawals of the open items that hold
+// the task before the move, because the move closes the trace.
 func TestAWithdrawalBeforeTheMoveKeepsTheSpawnedSession(t *testing.T) {
 	var l log
 	l.created("D-1", board.TaskCreated{Title: "x"})

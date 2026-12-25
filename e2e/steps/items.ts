@@ -168,10 +168,6 @@ Given('a task {string} in rollout with an open assumption', async ({ world }, ti
   await noteItem(world, task);
 });
 
-Then('{string} is done', async ({ world }, title: string) => {
-  expect((await world.project.show(id(world, title))).status).toBe('done');
-});
-
 Then('the item is open', async ({ world }) => {
   const listed = (await world.project.acs('item', 'list', world.current)).stdout;
   expect(listed).toContain(`#${world.noted.get('item')}`);

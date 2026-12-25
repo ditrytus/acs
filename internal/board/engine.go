@@ -444,8 +444,8 @@ var errTaskMoved = errors.New("the task moved after the caller read it")
 // A move that an open item holds is refused (see [profile.Hold]), unless the
 // transition ignores holds. MoveTask reads the holds again after the checks,
 // before the first action, and once more as it writes the move. A move into a
-// done-category status closes each open item that holds the task as withdrawn,
-// in the same write; an item that holds nothing stays open.
+// done-category status withdraws, in the same write, each open item that holds
+// the task; each other item stays open.
 //
 // MoveTask runs each check validator's command, then each action, before it
 // takes the log lock, so a long check or action does not stop other agents

@@ -106,7 +106,7 @@ Feature: an item is what is open on a task
   Scenario: an assumption outlives the finish of its task
     Given a task "First" in rollout with an open assumption
     When the coordinator finishes "First"
-    Then "First" is done
+    Then "First" is in done
     And the item is open
     And Needs you lists "First" with "the port is free"
     And the human can reject the assumption
