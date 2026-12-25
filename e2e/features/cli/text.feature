@@ -80,3 +80,7 @@ Feature: the text that a command records
   Scenario: every flag that a command accepts is in the command list
     When the human asks acs for its command list
     Then the line of each command names every flag that the command accepts
+
+  Scenario: the command list says that the workflow command takes several task types
+    When the human asks acs for its command list
+    Then the line of "workflow" says that the command takes several task types
