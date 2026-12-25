@@ -297,7 +297,7 @@ export class Project {
   }
 
   // startAsWithEnv is startAs with the given variables set.
-  startAsWithEnv(exported: Record<string, string>, agent: string, task: string, ...args: string[]): Promise<CliResult> {
+  startAsWithEnv(exported: Record<string, string>, agent: string, task: string, ...args: string[]): Promise<CliResult> & { child: ChildProcess } {
     const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env({ agent, task }), ...exported } });
     this.processes.push(running.child);
     return running;

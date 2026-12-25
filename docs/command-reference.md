@@ -1057,7 +1057,9 @@ after `--reset-cursor` with no value. `--timeout` gives up after
 minimum) also runs an `acs poll` pass at that interval while it waits,
 so a trigger's own move can end the wait too. While a
 [relay](#acs-relay) runs for the board, the wait runs no pass: the relay
-does, and its moves end the wait as any event does. When the relay stops,
+does, and its moves end the wait as any event does. The wait prints the
+errors in the record of the relay's pass to standard error: each error once,
+and again when it comes back after a pass without it. When the relay stops,
 the wait runs the pass again at its next interval. A wait that ran a pass
 prints the summary line of its last one (see [`acs poll`](#acs-poll)).
 `--cursor` prints the caller's stored cursor, how many events follow it,
@@ -1222,7 +1224,10 @@ changes. When the `acs` binary is installed again, it restarts itself between
 two passes. It prints each move. It prints an error once while the error repeats
 from pass to pass, and again when it comes back after a pass without it. A changed
 profile that does not agree with the log is such an error: the relay keeps the
-last good one. Read the last pass with `acs poll --last`.
+last good one. An [`acs wait --poll`](#acs-wait) on the board prints, in the
+same way, the errors that the record of the pass has: those of its probes and
+moves, not those of a reload or of the render and checkpoint after the pass.
+Read the last pass with `acs poll --last`.
 
 Ctrl-C, SIGTERM and SIGHUP stop the relay. If the pass does not end, for
 example because an action hangs, a second signal ends the process. Without a

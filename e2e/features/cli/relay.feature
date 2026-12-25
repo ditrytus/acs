@@ -17,6 +17,20 @@ Feature: the relay runs the poll pass with no agent
     And the trigger starts to fire
     Then the pass that moves "First" is the relay's
 
+  @slow
+  Scenario: a wait reports the error of the relay's pass
+    Given a relay that is alive on the board
+    And a task "First" in human-review whose probe fails
+    When the coordinator waits with a poll
+    Then the wait reports the error of the probe of "First"
+
+  @timeout:180000
+  Scenario: a wait reports an error that the relay repeats once
+    Given a relay that is alive on the board
+    And a task "First" in human-review whose probe fails
+    When the coordinator waits with a poll through three passes of the relay
+    Then the wait reports the error of the probe of "First" once
+
   Scenario: a wait polls again when the relay is gone
     Given a relay that was stopped
     And a task "First" in human-review whose trigger for a conflict fires
