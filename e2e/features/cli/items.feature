@@ -85,3 +85,20 @@ Feature: an item is what is open on a task
     And an open item of the type "stop" on "First"
     When the board is polled
     Then "First" is still in human-review, and the poll reports no error
+
+  Scenario: a profile renames a short command
+    Given a fixture profile whose assumption is acknowledged with the command "ok"
+    And a task "First" in draft with an assumption by the architect
+    When the human runs the command "ok" on "First"
+    Then the task has no open assumption
+    And "ack" is not a command
+
+  Scenario: a short command cannot take an engine's name
+    Given a fixture profile with an item type whose command is "move"
+    When the human checks the project
+    Then the check fails and names the type and the command "move"
+
+  Scenario: the command list names the profile's commands
+    Given a fixture project with the e2e profile
+    When the human asks acs for its command list
+    Then the list names "assume", "ack", "reject" and "withdraw" as commands of the profile
