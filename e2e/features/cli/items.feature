@@ -38,3 +38,50 @@ Feature: an item is what is open on a task
     Then the output names "First" and the item
     And the developer cannot close the item
     And the human can close the item
+
+  Scenario: an open item holds its task where it is
+    Given a fixture profile with an item type "stop" that holds the task in its current status
+    And a task "First" in in-development with an open item of the type "stop"
+    When the developer hands the task over
+    Then the move is refused and names the item
+    And "First" is in in-development
+
+  Scenario: the human forces a held move
+    Given a task "First" in in-development with an open item of the type "stop"
+    When the human moves "First" to review with force
+    Then "First" is in review
+
+  Scenario: a move that ignores holds
+    Given a task "First" in in-development with an open item of the type "stop"
+    And the profile's drop ignores holds
+    When the human drops "First"
+    Then "First" is dropped
+    And the item is closed as withdrawn
+
+  Scenario: an item holds an entry
+    Given a fixture profile with an item type "gate" that holds the entry into the active statuses
+    And a task "Second" in new with an open item of the type "gate"
+    When the coordinator starts "Second"
+    Then the move is refused and names the item
+    And "Second" is still in new
+
+  Scenario: the opener chooses the hold
+    Given a fixture profile with an item type "memo" whose opener chooses the hold
+    And a task "First" in in-development
+    When the developer opens an item of the type "memo" on "First" without the hold
+    Then the developer can hand the task over
+    When the human moves the task to in-development
+    And the developer opens an item of the type "memo" on "First" with the hold
+    And the developer hands the task over
+    Then the move is refused and names the item
+
+  Scenario: acs show names the hold
+    Given a task "First" in in-development with an open item of the type "stop"
+    When the developer shows "First"
+    Then acs show says under the hand-over that the item holds it
+
+  Scenario: a triggered move is held
+    Given a task "First" in human-review whose trigger for a conflict fires
+    And an open item of the type "stop" on "First"
+    When the board is polled
+    Then "First" is still in human-review, and the poll reports no error
