@@ -65,7 +65,7 @@ func init() {
 		{"ack", "ID [SEQ...]", "Acknowledge a task's assumptions (human only)", runAck},
 		{"reject", "ID SEQ [--file F] NOTE", "Reject a task's assumption, with a note that says why (human only)", runReject},
 		{"withdraw", "ID SEQ [--file F] NOTE", "Withdraw an open assumption that no longer holds, with a note that says why (the agent type that recorded it, or a human)", runWithdraw},
-		{"item", "open|close|list|help ...", "Open, close and list the items of tasks, and show the types of items of the profile", runItem},
+		{"item", "open ID TYPE [--arg NAME=VALUE] [--file F] [TEXT] | close ID ITEM OUTCOME [--file F] [NOTE] | list [ID] | help [TYPE]", "Open, close and list the items of tasks, and show the types of items of the profile", runItem},
 		{"link", "ID KIND URL", "Record an outside reference of a task, for example its pull request", runLink},
 		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
 		{"render", "", "Write BOARD.md from the log", runRender},

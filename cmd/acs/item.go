@@ -14,8 +14,6 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
-const itemUsage = "acs item open ID TYPE [--arg NAME=VALUE] [--file F] [TEXT] | acs item close ID ITEM OUTCOME [--file F] [NOTE] | acs item list [ID] | acs item help [TYPE]"
-
 // itemArgs collects the repeatable --arg NAME=VALUE flag.
 type itemArgs map[string]string
 
@@ -34,7 +32,7 @@ func (a itemArgs) Set(s string) error {
 
 func runItem(dir string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: " + itemUsage)
+		return errors.New("usage: " + synopsis("item"))
 	}
 	switch sub, rest := args[0], args[1:]; sub {
 	case "open":
@@ -45,8 +43,9 @@ func runItem(dir string, args []string) error {
 		return runItemList(dir, rest)
 	case "help":
 		return runItemHelp(dir, rest)
+	default:
+		return fmt.Errorf("%q is not a known sub-command (known: open, close, list, help)", sub)
 	}
-	return errors.New("usage: " + itemUsage)
 }
 
 func runItemOpen(dir string, args []string) error {
