@@ -101,8 +101,9 @@ Before the words about the board, the header has the words about the
 [relay](command-reference.md#acs-relay): `Last pass 2m ago`, with the age of
 the last polling pass, or `No pass yet`, or `The relay does not run`. They
 come from `relay` of [`GET /api/project`](#get-apiproject). While the board
-does not answer, they do not show. In a window of 680 pixels or less, only
-`The relay does not run` shows.
+does not answer, they do not show. They also do not show in a window of 680
+pixels or less, and while the search field takes the place of the name and the
+roles.
 
 The browser connects the stream again by itself. When the server answers the request for the stream with an error, the browser gives up, and the page opens a new stream 2 seconds later. After a read that fails while the stream is open, the page reads again 2 seconds later. When the stream is open and a read works, the banner goes, the marks come back and the header says `Up to date`, with no reload by you.
 
