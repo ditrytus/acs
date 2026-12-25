@@ -70,7 +70,7 @@ func (f *deliveryFixture) pointer(say string) string {
 
 func (f *deliveryFixture) reject(t *testing.T) {
 	t.Helper()
-	if err := f.p.RejectAssumption(human, f.task, f.item, "use the other port"); err != nil {
+	if err := f.p.CloseItems(human, "", f.task, "assumption", []int{f.item}, "reject", "use the other port"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -327,7 +327,7 @@ func TestAnAcknowledgementWithARouteDelivers(t *testing.T) {
 		Restrict: profile.Actors{profile.ActorHuman}, Route: []profile.ItemRoute{{To: profile.ActorOpener}},
 	}
 	f.session(t, "developer", f.task, "workspace:1", 4242)
-	if err := f.p.AckTask(human, f.task, nil); err != nil {
+	if err := f.p.CloseItems(human, "", f.task, "assumption", nil, "acknowledge", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.typed["workspace:1"]; len(got) != 1 {
