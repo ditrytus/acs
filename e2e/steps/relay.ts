@@ -1,11 +1,11 @@
-import type { ChildProcess } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
-import { lastPass } from './poll.ts';
+import { file, lastPass, probeRuns } from './poll.ts';
+import { longerThanOneRead } from './wait.ts';
 
 // The least interval that acs relay accepts.
 const interval = '30s';
@@ -74,17 +74,17 @@ Given('a relay that was stopped', async ({ world }) => {
 async function startPollingWait(world: World): Promise<void> {
   const after = String(await world.project.lastSequence());
   // The wait adds a line to the trace after the pass of its first turn.
-  const trace = join(world.project.dir, 'wait-trace');
+  const trace = file(world, 'wait-trace');
   const running = world.project.startAsWithEnv({ ACS_FIXTURE_WAIT_TRACE: trace }, 'coordinator', '', 'wait', '--after', after, '--poll', interval, '--settle', '0', '--timeout', '2m');
   let stderr = '';
-  (running as unknown as { child: ChildProcess }).child.stderr!.on('data', (chunk) => (stderr += chunk));
+  running.child.stderr!.on('data', (chunk) => (stderr += chunk));
   waits.set(world, { outcome: outcomeOf(running), stderr: () => stderr });
   await expect.poll(() => readFile(trace, 'utf8').catch(() => ''), { timeout: 20_000 }).toContain('\n');
 }
 
 Given('a task {string} in human-review whose probe fails', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'human-review');
-  await writeFile(join(world.project.dir, `probe-fails-${world.current}`), '');
+  await writeFile(file(world, `probe-fails-${world.current}`), '');
 });
 
 When('the coordinator waits with a poll', async ({ world }) => {
@@ -93,14 +93,12 @@ When('the coordinator waits with a poll', async ({ world }) => {
 
 When('the coordinator waits with a poll through three passes of the relay', async ({ world }) => {
   await startPollingWait(world);
-  // Each pass of the relay adds one line, and the wait runs no probe.
-  const probed = join(world.project.dir, `probed-${world.current}`);
-  await expect
-    .poll(async () => (await readFile(probed, 'utf8').catch(() => '')).split('\n').length - 1, { timeout: 120_000 })
-    .toBeGreaterThanOrEqual(3);
+  // The wait runs no probe, so each run of the probe is a pass of the relay.
+  await expect.poll(() => probeRuns(world, world.current), { timeout: 120_000 }).toBeGreaterThanOrEqual(3);
   await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/^last pass: acs relay, .*, ended /);
-  // A wait reads at most every 2 seconds, so it has read the third pass.
-  await new Promise((resolve) => setTimeout(resolve, 5000));
+  // A wait reads the record at least every 2 seconds, so it has read the third
+  // pass after this pause.
+  await new Promise((resolve) => setTimeout(resolve, longerThanOneRead));
 });
 
 const probeError = (world: World, title: string) => `${world.tasks.get(title)!}: trigger pr-conflict:`;

@@ -12,7 +12,7 @@ const settle = '15s';
 
 // A wait reads the log every 2 seconds, so after this pause a wait that runs
 // has read the stop.
-const longerThanOneRead = 3000;
+export const longerThanOneRead = 3000;
 // The settle time of a scenario is 15 seconds; this pause is longer, so the
 // window that the settle time opened has ended after it.
 const longerThanSettle = 20000;

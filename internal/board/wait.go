@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"time"
 
@@ -184,7 +185,8 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	var nextTriggerPoll time.Time
 	seenErrors := map[string]bool{}
 	relayLive := false
-	var relayErrors map[string]bool
+	// passErrors holds the errors in seenErrors that a pass met.
+	passErrors := map[string]bool{}
 	if opts.TriggerPoll > 0 {
 		nextTriggerPoll = time.Now()
 	}
@@ -269,20 +271,22 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 		}
 		if relayLive {
-			relayErrors = p.reportRelayErrors(opts.Errors, seenErrors, relayErrors)
+			passErrors = p.reportRelayErrors(opts.Errors, seenErrors, passErrors)
 		}
-		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) {
+		if opts.TriggerPoll > 0 && !passed && !relayLive && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll", read)
 			if errors.Is(err, ErrInterrupted) {
 				return WaitResult{}, err
 			}
 			if err != nil {
 				reportOnce(opts.Errors, seenErrors, err.Error())
+				passErrors[err.Error()] = true
 			} else {
 				lastPass = &res.Pass
 			}
 			for _, e := range res.Errors {
 				reportOnce(opts.Errors, seenErrors, e.Error())
+				passErrors[e.Error()] = true
 			}
 			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
 			// Read what the pass wrote before the turn goes on.
@@ -401,27 +405,29 @@ func (p *Project) relayPasses(w io.Writer, seen map[string]bool) bool {
 }
 
 // reportRelayErrors writes to w each error of the relay's last pass that seen
-// does not have. last holds the errors of the last complete pass that was read,
-// and the result replaces it. An error of last that a later complete pass does
-// not have leaves seen, so that it is written again when it comes back.
-func (p *Project) reportRelayErrors(w io.Writer, seen, last map[string]bool) map[string]bool {
+// does not have. met holds the errors in seen that a pass met, of this wait or
+// of the relay, and the result replaces it. When a complete pass of the relay
+// no longer has an error of met, the error is removed from seen, so that it is
+// written again when it comes back.
+func (p *Project) reportRelayErrors(w io.Writer, seen, met map[string]bool) map[string]bool {
 	pass, ok, err := p.readPollRecord()
 	if err != nil {
 		reportOnce(w, seen, "could not read the record of the last pass: "+err.Error())
 	}
 	if !ok || pass.By != passByRelay {
-		return last
+		return met
 	}
 	now := map[string]bool{}
 	for _, msg := range pass.Errors {
 		reportOnce(w, seen, msg)
 		now[msg] = true
 	}
-	// A pass that still runs has not met each of its errors yet.
+	// A pass with no end has not met each of its errors yet.
 	if pass.Ended.IsZero() {
-		return last
+		maps.Copy(now, met)
+		return now
 	}
-	for msg := range last {
+	for msg := range met {
 		if !now[msg] {
 			delete(seen, msg)
 		}

@@ -27,7 +27,7 @@ const id = (world: World, title: string) => world.tasks.get(title)!;
 
 export const file = (world: World, name: string) => join(world.project.dir, name);
 
-async function probeRuns(world: World, task: string): Promise<number> {
+export async function probeRuns(world: World, task: string): Promise<number> {
   const path = file(world, `probed-${task}`);
   return existsSync(path) ? (await readFile(path, 'utf8')).split('\n').length - 1 : 0;
 }

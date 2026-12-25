@@ -72,7 +72,7 @@ last ran, then returns, so no session has to poll.
 interval while it waits, so a trigger firing (below) ends the wait
 too. While a [relay](command-reference.md#acs-relay) runs for the board,
 the relay runs the pass and the wait runs none; its moves end the wait, and
-the wait prints the errors of its pass. Every other session can safely end its turn the moment it has
+the wait prints the errors in the record of its pass. Every other session can safely end its turn the moment it has
 nothing left to do: the coordinator's wait is what wakes the next one.
 
 Not every event needs the coordinator's attention. A wait sleeps
