@@ -122,3 +122,61 @@ Then('acs show says the task has the three notes', async ({ world }) => {
   expect(notes).toHaveLength(3);
   for (const [index, text] of ['from a pipe', 'a - b', missingPath(world)].entries()) expect(notes[index]).toContain(text);
 });
+
+const commandLists = new WeakMap<World, string>();
+
+// synopsisOf is the line of a command in the command list, and is empty for a
+// command whose list entry has no line.
+function synopsisOf(list: string, name: string): string {
+  return list.split('\n').find((line) => new RegExp(`^\\s+acs ${name}( |$)`).test(line)) ?? '';
+}
+
+function namesFlag(synopsis: string, flag: string): boolean {
+  return new RegExp(`(?<![\\w-])--?${flag}(?![\\w-])`).test(synopsis);
+}
+
+// acceptedFlags asks a command, and each of its sub-commands, for its flags.
+async function acceptedFlags(world: World, command: string[]): Promise<string[]> {
+  // A hook takes no flag: it records its argument as the name of an event.
+  if (command[0] === 'hook') return [];
+  const { stderr } = await world.project.acsOutcome(...command, '-h');
+  const subcommands = stderr.match(/is not a known sub-command \(known: ([^)]+)\)/)?.[1];
+  if (subcommands) {
+    const flags = await Promise.all(subcommands.split(', ').map((sub) => acceptedFlags(world, [...command, sub])));
+    return flags.flat();
+  }
+  expect(stderr, `acs ${command.join(' ')} -h`).toContain(`Usage of acs ${command.join(' ')}:`);
+  return [...stderr.matchAll(/^ {2}-([\w-]+)/gm)].map((match) => match[1]!);
+}
+
+When('the human asks acs for its command list', async ({ world }) => {
+  commandLists.set(world, (await world.project.acs('help')).stderr);
+});
+
+Then('the line of {string} names the flag {string}', async ({ world }, command: string, flag: string) => {
+  const synopsis = synopsisOf(commandLists.get(world)!, command);
+  expect(namesFlag(synopsis, flag), `--${flag} in: ${synopsis}`).toBe(true);
+});
+
+Then(
+  'the line of {string} names the flags {string}, {string}, {string} and {string}',
+  async ({ world }, command: string, first: string, second: string, third: string, fourth: string) => {
+    const flags = [first, second, third, fourth];
+    const synopsis = synopsisOf(commandLists.get(world)!, command);
+    expect(flags.filter((flag) => !namesFlag(synopsis, flag)), synopsis).toEqual([]);
+  },
+);
+
+Then('the line of each command names every flag that the command accepts', async ({ world }) => {
+  const list = commandLists.get(world)!;
+  const names = [...list.split('\nEnvironment:')[0]!.matchAll(/^ {2}([a-z]+) /gm)].map((match) => match[1]!);
+  expect(names).toContain('spawn');
+  const missing: string[] = [];
+  for (const name of names) {
+    const synopsis = synopsisOf(list, name);
+    for (const flag of await acceptedFlags(world, [name])) {
+      if (!namesFlag(synopsis, flag)) missing.push(`${name} -${flag}`);
+    }
+  }
+  expect(missing).toEqual([]);
+});
