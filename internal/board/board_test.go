@@ -752,7 +752,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
-	if err := p.AssumeTask(developer, "", task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -771,7 +771,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 		t.Errorf("the board must list the open assumption:\n%s", out)
 	}
 
-	if err := p.AckTask(human, task.ID, []int{oa.Seq}); err != nil {
+	if err := ackTask(p, human, task.ID, []int{oa.Seq}); err != nil {
 		t.Fatal(err)
 	}
 	s, err = p.State()
@@ -791,13 +791,13 @@ func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, "", task.ID, "assuming B"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming B"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AckTask(human, task.ID, nil); err != nil {
+	if err := ackTask(p, human, task.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -813,13 +813,13 @@ func TestAckRefusesAnAgent(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AckTask(coordinator, task.ID, nil); err == nil {
+	if err := ackTask(p, coordinator, task.ID, nil); err == nil {
 		t.Error("only a human can acknowledge an assumption")
 	}
-	if err := p.AckTask(developer, task.ID, nil); err == nil {
+	if err := ackTask(p, developer, task.ID, nil); err == nil {
 		t.Error("only a human can acknowledge an assumption")
 	}
 }
@@ -828,16 +828,16 @@ func TestAckRefusesAnUnknownSequence(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AckTask(human, task.ID, []int{999}); err == nil {
+	if err := ackTask(p, human, task.ID, []int{999}); err == nil {
 		t.Error("acknowledging a sequence that is not an open assumption must be an error")
 	}
-	if err := p.AckTask(human, task.ID, nil); err != nil {
+	if err := ackTask(p, human, task.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AckTask(human, task.ID, nil); err == nil {
+	if err := ackTask(p, human, task.ID, nil); err == nil {
 		t.Error("acknowledging a task with no open assumption must be an error")
 	}
 }
@@ -855,7 +855,7 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 	if err := p.ApproveTask(human, task.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(architect, "", task.ID, "assuming X, because Y"); err != nil {
+	if err := assumeTask(p, architect, "", task.ID, "assuming X, because Y"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
@@ -866,10 +866,10 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 func TestAssumeAndAckRefuseAnUnknownTask(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	if err := p.AssumeTask(developer, "", "T-9", "assuming X"); err == nil {
+	if err := assumeTask(p, developer, "", "T-9", "assuming X"); err == nil {
 		t.Error("assuming on a task that does not exist must be an error")
 	}
-	if err := p.AckTask(human, "T-9", nil); err == nil {
+	if err := ackTask(p, human, "T-9", nil); err == nil {
 		t.Error("acking a task that does not exist must be an error")
 	}
 }
@@ -882,7 +882,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, "", task.ID, "rollout: the binary needs no profile change"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "rollout: the binary needs no profile change"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -1397,11 +1397,11 @@ func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
-	if err := p.RejectAssumption(human, task.ID, seq, "no: use B"); err != nil {
+	if err := rejectAssumption(p, human, task.ID, seq, "no: use B"); err != nil {
 		t.Fatal(err)
 	}
 	got := mustState(t, p).Tasks[task.ID]
@@ -1411,10 +1411,10 @@ func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
 	if a := got.Item(seq); a.Outcome != outcomeReject || a.Note != "no: use B" {
 		t.Errorf("assumption = %+v, want rejected with its note", a)
 	}
-	if err := p.AckTask(human, task.ID, []int{seq}); err == nil {
+	if err := ackTask(p, human, task.ID, []int{seq}); err == nil {
 		t.Error("a rejected assumption is closed: ack must refuse it")
 	}
-	if err := p.RejectAssumption(human, task.ID, seq, "again"); err == nil {
+	if err := rejectAssumption(p, human, task.ID, seq, "again"); err == nil {
 		t.Error("rejecting a closed assumption must be an error")
 	}
 }
@@ -1423,20 +1423,20 @@ func TestRejectAssumptionRefusals(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
-	if err := p.RejectAssumption(human, task.ID, seq, "  "); err == nil {
+	if err := rejectAssumption(p, human, task.ID, seq, "  "); err == nil {
 		t.Error("an empty note must be refused")
 	}
-	if err := p.RejectAssumption(coordinator, task.ID, seq, "no"); err == nil {
+	if err := rejectAssumption(p, coordinator, task.ID, seq, "no"); err == nil {
 		t.Error("only a human can reject")
 	}
-	if err := p.RejectAssumption(human, task.ID, 999, "no"); err == nil {
+	if err := rejectAssumption(p, human, task.ID, 999, "no"); err == nil {
 		t.Error("an unknown sequence must be refused")
 	}
-	if err := p.RejectAssumption(human, "T-9", seq, "no"); err == nil {
+	if err := rejectAssumption(p, human, "T-9", seq, "no"); err == nil {
 		t.Error("an unknown task must be refused")
 	}
 	if n := len(mustState(t, p).Tasks[task.ID].OpenItems()); n != 1 {
@@ -1452,11 +1452,14 @@ func TestRejectAssumptionOnADoneTask(t *testing.T) {
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
-	if err := p.RejectAssumption(human, task.ID, seq, "wrong"); err != nil {
+	if err := rejectAssumption(p, human, task.ID, seq, "wrong"); err != nil {
 		t.Fatalf("a done task takes a rejection: %v", err)
 	}
 	e, _ := eventlog.New(TypeTaskAssumptionRejected, task.ID, TaskAssumptionRejected{Sequence: seq, Note: "wrong"})

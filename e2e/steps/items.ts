@@ -6,6 +6,7 @@ import type { World } from '../support/fixtures.ts';
 import { outcomeOf } from '../support/project.ts';
 import { addArchitect, firstText } from './assumptions.ts';
 import { checkOutcome } from './check.ts';
+import { commandHelp } from './text.ts';
 import { appendEvents, created } from './log.ts';
 
 const openText = 'the old default holds';
@@ -251,4 +252,36 @@ Then('acs show says under the hand-over that the item holds it', async ({ world 
   const shown = world.noted.get('shown')!;
   const handOver = shown.slice(shown.indexOf('  hand-over:'), shown.indexOf('  block:'));
   expect(handOver).toContain(`#${world.noted.get('item')}`);
+});
+
+Given('a fixture profile whose assumption is acknowledged with the command {string}', async ({ world }, command: string) => {
+  await world.project.addToProfile(`items:\n  assumption:\n    outcomes:\n      acknowledge: {command: ${command}}\n`);
+});
+
+When('the human runs the command {string} on {string}', async ({ world }, command: string, title: string) => {
+  await world.project.acs(command, id(world, title));
+});
+
+Then('{string} is not a command', async ({ world }, command: string) => {
+  const outcome = await world.project.acsOutcome(command, world.current);
+  expect(outcome.code).toBe(2);
+  expect(outcome.stderr).toContain(`the command "${command}" is not known`);
+});
+
+Given('a fixture profile with an item type whose command is {string}', async ({ world }, command: string) => {
+  await world.project.addToProfile(remarkType().replace('open: {restrict: any}', `open: {restrict: any, command: ${command}}`));
+});
+
+Then('the check fails and names the type and the command {string}', async ({ world }, command: string) => {
+  const outcome = checkOutcome(world);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stdout + outcome.stderr).toContain(`items.remark.open.command: "${command}" is a command of the engine`);
+});
+
+Then('the list names {string}, {string}, {string} and {string} as commands of the profile', async ({ world }, first: string, second: string, third: string, fourth: string) => {
+  const [engine, profile] = commandHelp.get(world)!.split('Commands of the profile:');
+  for (const name of [first, second, third, fourth]) {
+    expect(profile).toContain(`acs ${name} ID`);
+    expect(engine).not.toContain(`acs ${name} ID`);
+  }
 });

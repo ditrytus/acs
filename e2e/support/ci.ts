@@ -178,7 +178,12 @@ export function namesWord(text: string, name: string): boolean {
 /** readBinaryCommands returns each command of `acs help` with the flags and the text of its usage line. */
 export async function readBinaryCommands(): Promise<{ name: string; flags: string[]; usage: string }[]> {
   const { stdout, stderr } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
-  const lines = (stdout + stderr).split('\n');
+  return parseCommandList(stdout + stderr);
+}
+
+/** parseCommandList returns each command of the engine in the output of `acs help`. */
+export function parseCommandList(output: string): { name: string; flags: string[]; usage: string }[] {
+  const lines = output.split('\n');
   const found: { name: string; flags: string[]; usage: string }[] = [];
   for (const line of lines.slice(lines.indexOf('Commands:') + 1)) {
     if (line === '' || !line.startsWith(' ')) break;

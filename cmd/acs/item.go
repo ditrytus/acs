@@ -61,14 +61,22 @@ func runItemOpen(dir string, args []string) error {
 	if len(pos) < 2 {
 		return errors.New("usage: acs item open ID TYPE [--arg NAME=VALUE] [--hold] [--file F] [TEXT]")
 	}
+	return openItem(dir, pos[0], pos[1], *file, pos[2:], values, *hold, func(p *board.Project, seq int, a board.Actor) {
+		fmt.Printf("%s: item #%d (%s) opened by %s\n", pos[0], seq, pos[1], a)
+	})
+}
+
+// openItem opens an item of the type typ on the task id. The text comes from
+// words or file and becomes the argument text. done reports the new item.
+func openItem(dir, id, typ, file string, words []string, values itemArgs, hold bool, done func(*board.Project, int, board.Actor)) error {
 	// An argument holds text that the command records, as TEXT does.
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		if _, err := recordText("", []string{values[name]}); err != nil {
 			return fmt.Errorf("--arg %s: %w", name, err)
 		}
 	}
-	if *file != "" || len(pos) > 2 {
-		text, err := recordText(*file, pos[2:])
+	if file != "" || len(words) > 0 {
+		text, err := recordText(file, words)
 		if err != nil {
 			return err
 		}
@@ -77,15 +85,15 @@ func runItemOpen(dir string, args []string) error {
 		}
 		values["text"] = text
 	}
-	p, id, err := loadWithIdentity(dir)
+	p, who, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
-	seq, err := p.OpenItem(id.Actor, id.Task, pos[0], pos[1], values, *hold)
+	seq, err := p.OpenItem(who.Actor, who.Task, id, typ, values, hold)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s: item #%d (%s) opened by %s\n", pos[0], seq, pos[1], id.Actor)
+	done(p, seq, who.Actor)
 	return afterWrite(p, false)
 }
 

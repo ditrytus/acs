@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -54,12 +55,33 @@ func docsText(t *testing.T) string {
 	return sb.String()
 }
 
+// documentedCommands returns the commands that the manual must have: those of
+// the table, and those of the root profile.
+func documentedCommands(t *testing.T) []command {
+	t.Helper()
+	// The example profile names no command, so these are the root's.
+	path := filepath.Join(repoRoot(t), "examples", "personal", "profile.yaml")
+	prof, err := profile.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := slices.Clone(commands)
+	short := prof.ShortCommands()
+	if len(short) == 0 {
+		t.Fatal("the root profile names no command")
+	}
+	for _, s := range short {
+		out = append(out, shortCommand(prof, s))
+	}
+	return out
+}
+
 // TestDocsMentionEveryCommand fails if docs/ never mentions one of the
 // command names cmd/acs's own command table declares: the manual must stay
 // honest about every command the binary actually has.
 func TestDocsMentionEveryCommand(t *testing.T) {
 	text := docsText(t)
-	for _, c := range commands {
+	for _, c := range documentedCommands(t) {
 		t.Run(c.name, func(t *testing.T) {
 			if !namesWord(text, "acs "+c.name) {
 				t.Errorf("docs/ does not mention %q (looked for \"acs %s\")", c.name, c.name)
@@ -112,7 +134,7 @@ func TestCommandReferenceNamesEveryFlag(t *testing.T) {
 		heading, body, _ := strings.Cut(part, "\n")
 		sections[strings.Trim(heading, "`")] = body
 	}
-	for _, c := range commands {
+	for _, c := range documentedCommands(t) {
 		t.Run(c.name, func(t *testing.T) {
 			section, ok := sections["acs "+c.name]
 			if !ok {

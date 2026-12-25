@@ -160,6 +160,12 @@ type ItemArg struct {
 // ItemOpen says who opens an item of a type, and when.
 type ItemOpen struct {
 	Restrict Actors `yaml:"restrict"`
+	// Command is the name of a command of acs that opens an item of the type,
+	// in addition to acs item open.
+	Command string `yaml:"command"`
+	// Flag is a flag of acs create and acs edit that opens an item. The engine
+	// does not do it yet, so a profile cannot name one.
+	Flag string `yaml:"flag"`
 	// When is for the opener: the circumstances in which to open an item.
 	When string `yaml:"when"`
 	// Roles adds a sentence to When for one agent type.
@@ -172,6 +178,11 @@ type ItemOpen struct {
 // An ItemOutcome is one way to close an item.
 type ItemOutcome struct {
 	Restrict Actors `yaml:"restrict"`
+	// Command is the command of acs that closes an item with the outcome.
+	Command string `yaml:"command"`
+	// Flag is a flag of acs edit that closes an item. The engine does not do it
+	// yet, so a profile cannot name one.
+	Flag string `yaml:"flag"`
 	// Note is [ItemNoteRequired], or empty.
 	Note  string            `yaml:"note"`
 	When  string            `yaml:"when"`
@@ -186,6 +197,55 @@ type ItemShow struct {
 	// Card draws a card in "Needs you" while the item is open and the human can
 	// close it.
 	Card bool `yaml:"card"`
+}
+
+// engineCommands and engineFlags are the commands of acs and their flags. A
+// profile cannot give one of these names to a command or a flag of its own.
+var engineCommands = []string{
+	"adopt", "answer", "approve", "ask", "check", "checkpoint", "create", "dashboard", "edit", "help", "hook", "hooks",
+	"init", "item", "limits", "link", "list", "log", "move", "note", "otel", "poll", "profile", "prompt", "relay",
+	"render", "repair", "restore", "show", "spawn", "start", "up", "version", "wait", "whoami", "workflow",
+}
+
+var engineFlags = []string{
+	"C", "ack", "add-after", "add-blocker", "after", "all", "arg", "blocked-by", "body", "body-file", "checkpoint",
+	"color", "cursor", "cwd", "diff", "dir", "dry-run", "event", "every-event", "file", "force", "force-new", "full", "h",
+	"help", "history-full", "hold", "id", "knowledge", "label", "last", "live", "logs", "merged", "n", "name", "no-dashboard", "no-otel",
+	"no-reexec", "no-relay", "note", "o", "once", "open", "origin", "output", "owner", "permission-mode", "poll", "port",
+	"prefix", "priority", "profile", "push", "push-only", "question", "remove-after", "remove-blocker", "replay",
+	"reset-cursor", "role", "sections", "settle", "since", "stacked-on", "stale", "status", "task", "timeout", "title",
+	"type", "unlabel", "unstack", "until", "url", "where", "workdir", "worktrees",
+}
+
+// A ShortCommand is a command of acs that a profile names for a type of items.
+type ShortCommand struct {
+	Name string
+	// Type is the type of items that the command works on.
+	Type string
+	// Outcome is the outcome that the command closes an item with, empty for
+	// the command that opens an item.
+	Outcome string
+}
+
+// ShortCommands returns the commands that the types of items name: by type,
+// the command that opens first, then those of the outcomes by name.
+func (p *Profile) ShortCommands() []ShortCommand {
+	var out []ShortCommand
+	for _, name := range slices.Sorted(maps.Keys(p.Items)) {
+		t := p.Items[name]
+		if t == nil {
+			continue
+		}
+		if t.Open.Command != "" {
+			out = append(out, ShortCommand{Name: t.Open.Command, Type: name})
+		}
+		for _, outcome := range slices.Sorted(maps.Keys(t.Outcomes)) {
+			if c := t.Outcomes[outcome].Command; c != "" {
+				out = append(out, ShortCommand{Name: c, Type: name, Outcome: outcome})
+			}
+		}
+	}
+	return out
 }
 
 // NoteRequired reports whether the outcome needs a note.
@@ -267,6 +327,29 @@ func (p *Profile) validateItems() []error {
 			}
 		}
 	}
+	commands := map[string]string{}
+	// names checks the command and the flag that the part where of a type names.
+	names := func(where, typ, command, flagName string) {
+		if command != "" {
+			switch other, dup := commands[command]; {
+			case slices.Contains(engineCommands, command):
+				add("%s.command: %q is a command of the engine", where, command)
+			case !transitionNamePattern.MatchString(command):
+				add("%s.command: the name %q must match %s", where, command, transitionNamePattern)
+			case dup:
+				add("%s.command: the command %q is named twice, by the types %q and %q", where, command, other, typ)
+			default:
+				commands[command] = typ
+			}
+		}
+		switch {
+		case flagName == "":
+		case slices.Contains(engineFlags, flagName):
+			add("%s.flag: %q is a flag of the engine", where, flagName)
+		default:
+			errs = append(errs, fmt.Errorf("%s.flag: a flag of a type of items is %w", where, ErrNotImplemented))
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(p.Items)) {
 		at := "items." + name
 		t := p.Items[name]
@@ -305,6 +388,7 @@ func (p *Profile) validateItems() []error {
 		for n, h := range t.Holds {
 			errs = append(errs, p.validateHold(fmt.Sprintf("%s.holds[%d]", at, n), h)...)
 		}
+		names(at+".open", name, t.Open.Command, t.Open.Flag)
 		switch t.Response {
 		case "", ItemResponseNone, ItemResponseText:
 		default:
@@ -321,6 +405,7 @@ func (p *Profile) validateItems() []error {
 			}
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
+			names(where, name, o.Command, o.Flag)
 			if o.Note != "" && o.Note != ItemNoteRequired {
 				add("%s: note %q is not known (known: %s)", where, o.Note, ItemNoteRequired)
 			}

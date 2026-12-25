@@ -1046,117 +1046,17 @@ func runNote(dir string, args []string) error {
 	return afterWrite(p, false)
 }
 
-func runAssume(dir string, args []string) error {
-	fs := newFlags("assume")
-	file := textFileFlag(fs)
-	pos, err := parse(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
-		return errors.New("usage: " + synopsis("assume"))
-	}
-	text, err := recordText(*file, pos[1:])
-	if err != nil {
-		return err
-	}
-	p, id, err := loadWithIdentity(dir)
-	if err != nil {
-		return err
-	}
-	if err := p.AssumeTask(id.Actor, id.Task, pos[0], text); err != nil {
-		return err
-	}
-	return afterWrite(p, false)
-}
-
-func runAck(dir string, args []string) error {
-	pos, err := parse(newFlags("ack"), args)
-	if err != nil {
-		return err
-	}
-	if len(pos) < 1 {
-		return errors.New("usage: " + synopsis("ack"))
-	}
-	seqs, err := parseSeqs(pos[1:])
-	if err != nil {
-		return err
-	}
-	p, a, err := loadWithActor(dir)
-	if err != nil {
-		return err
-	}
-	if err := p.AckTask(a, pos[0], seqs); err != nil {
-		return err
-	}
-	fmt.Printf("%s: acknowledged by %s\n", pos[0], a)
-	return afterWrite(p, false)
-}
-
-func runReject(dir string, args []string) error {
-	fs := newFlags("reject")
-	file := textFileFlag(fs)
-	pos, err := parse(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(pos) < 2 || (*file == "" && len(pos) < 3) {
-		return errors.New("usage: " + synopsis("reject"))
-	}
-	text, err := textOrFile(*file, pos[2:])
-	if err != nil {
-		return err
-	}
-	seqs, err := parseSeqs(pos[1:2])
-	if err != nil {
-		return err
-	}
-	p, a, err := loadWithActor(dir)
-	if err != nil {
-		return err
-	}
-	if err := p.RejectAssumption(a, pos[0], seqs[0], text); err != nil {
-		return err
-	}
-	fmt.Printf("%s: assumption #%d rejected by %s\n", pos[0], seqs[0], a)
-	return afterWrite(p, false)
-}
-
-func runWithdraw(dir string, args []string) error {
-	fs := newFlags("withdraw")
-	file := textFileFlag(fs)
-	pos, err := parse(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(pos) < 2 || (*file == "" && len(pos) < 3) {
-		return errors.New("usage: " + synopsis("withdraw"))
-	}
-	text, err := textOrFile(*file, pos[2:])
-	if err != nil {
-		return err
-	}
-	seqs, err := parseSeqs(pos[1:2])
-	if err != nil {
-		return err
-	}
-	p, id, err := loadWithIdentity(dir)
-	if err != nil {
-		return err
-	}
-	a := id.Actor
-	if err := p.WithdrawAssumption(a, id.Task, pos[0], seqs[0], text); err != nil {
-		return err
-	}
-	fmt.Printf("%s: assumption #%d withdrawn by %s\n", pos[0], seqs[0], a)
-	return afterWrite(p, false)
+// parseSeq converts a word to a sequence number. The word can start with "#",
+// as the board prints the number of an item.
+func parseSeq(word string) (int, error) {
+	return strconv.Atoi(strings.TrimPrefix(word, "#"))
 }
 
 // parseSeqs converts each word to a sequence number.
 func parseSeqs(words []string) ([]int, error) {
 	seqs := make([]int, len(words))
 	for i, w := range words {
-		n, err := strconv.Atoi(w)
+		n, err := parseSeq(w)
 		if err != nil {
 			return nil, fmt.Errorf("%q is not a sequence number", w)
 		}

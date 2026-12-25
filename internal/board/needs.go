@@ -185,7 +185,11 @@ func (c cardItem) command() string {
 			break
 		}
 	}
-	if short, ok := c.words.commands[outcome]; ok {
+	// A close that gives an answer needs the text in the command.
+	if c.Type.Response == profile.ItemResponseText {
+		note = " NOTE"
+	}
+	if short := c.Type.Outcomes[outcome].Command; short != "" {
 		return fmt.Sprintf("acs %s %s %d%s", short, c.Task.ID, c.Seq, note)
 	}
 	return fmt.Sprintf("acs item close %s %d %s%s", c.Task.ID, c.Seq, outcome, note)

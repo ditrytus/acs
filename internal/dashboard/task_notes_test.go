@@ -72,9 +72,9 @@ func TestTaskDetailNotes(t *testing.T) {
 	}
 	appendEvent(board.TypeTaskReturnDeferred, "coordinator", board.TaskReturnDeferred{From: "awaiting-decision", To: "review", Reason: "the limit", Answer: "8080"})
 	appendEvent(board.TypeTaskAnswered, "system", board.TaskAnswered{From: "awaiting-decision", To: "review", Answer: "8080"})
-	ok(p.AssumeTask(developer, "", id, "Port 9000"))
+	ok(assumeTask(p, developer, "", id, "Port 9000"))
 	seqs := detailOf(t, newTestServer(t, p), id).Notes
-	ok(p.RejectAssumption(human, id, seqs[len(seqs)-1].Sequence, "Use `9090`"))
+	ok(rejectAssumption(p, human, id, seqs[len(seqs)-1].Sequence, "Use `9090`"))
 
 	d := detailOf(t, newTestServer(t, p), id)
 	var kinds []string
@@ -276,7 +276,7 @@ func TestTaskNoteViews(t *testing.T) {
 func TestTheDetailNamesTheSystemThatWithdrewAnItem(t *testing.T) {
 	p, _, id := fixture(t)
 	p.Profile.Items["assumption"].Outcomes["withdraw"] = profile.ItemOutcome{Restrict: profile.Actors{profile.ActorHuman}, Done: "withdrawn"}
-	if err := p.AssumeTask(board.Actor{Name: "developer"}, "", id, "Port 9000"); err != nil {
+	if err := assumeTask(p, board.Actor{Name: "developer"}, "", id, "Port 9000"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()

@@ -34,10 +34,10 @@ func scenarioLog(t *testing.T, p *Project) {
 	if _, err := p.AnswerTask(human, Answer{ID: first.ID, Text: "green"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, "", first.ID, "a default"); err != nil {
+	if err := assumeTask(p, developer, "", first.ID, "a default"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, "", first.ID, "another default"); err != nil {
+	if err := assumeTask(p, developer, "", first.ID, "another default"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -45,10 +45,10 @@ func scenarioLog(t *testing.T, p *Project) {
 		t.Fatal(err)
 	}
 	open := s.Tasks[first.ID].OpenItems()
-	if err := p.AckTask(human, first.ID, []int{open[0].Seq}); err != nil {
+	if err := ackTask(p, human, first.ID, []int{open[0].Seq}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.WithdrawAssumption(human, "", first.ID, open[1].Seq, "no longer holds"); err != nil {
+	if err := withdrawAssumption(p, human, "", first.ID, open[1].Seq, "no longer holds"); err != nil {
 		t.Fatal(err)
 	}
 	// The same closes as a log of an earlier version holds them.

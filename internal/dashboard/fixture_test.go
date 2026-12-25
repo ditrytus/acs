@@ -176,7 +176,7 @@ func fixture(t *testing.T) (p *board.Project, root, parserID string) {
 	}
 
 	at("2026-01-02T09:40:00Z")
-	if err := p.AssumeTask(developer, "", parserTask.ID, "assuming ASCII input, because the spec does not say otherwise"); err != nil {
+	if err := assumeTask(p, developer, "", parserTask.ID, "assuming ASCII input, because the spec does not say otherwise"); err != nil {
 		t.Fatal(err)
 	}
 

@@ -155,7 +155,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	assume := func(actor board.Actor, id, text string) {
 		t.Helper()
 		tick()
-		if err := p.AssumeTask(actor, "", id, text); err != nil {
+		if err := assumeTask(p, actor, "", id, text); err != nil {
 			t.Fatal(err)
 		}
 	}

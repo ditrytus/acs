@@ -210,15 +210,16 @@ items:
 |---|---|---|
 | `description` | string | What an item of the type means for its task. `acs item help` prints it. |
 | `args` | map of name to argument | What the opener gives. An argument has `kind` (`text` is the only kind), `required` and `help`. |
-| `open` | map | Who opens an item: `restrict` (required), and `when` and `roles`, which say when to open one. `roles` maps an agent type to a sentence for it, for example `roles: {developer: "Open one for a port."}`. |
+| `open` | map | Who opens an item: `restrict` (required), `command` (see [Commands](#commands-of-a-profile)), and `when` and `roles`, which say when to open one. `roles` maps an agent type to a sentence for it, for example `roles: {developer: "Open one for a port."}`. |
 | `response` | `none` or `text` | Whether a close gives an answer as text. Default: `none`. Each card has a box for a note. With `text`, the box asks for the answer, and every button of the card sends it, so no button is an objection. |
 | `outcomes` | map of name to outcome, at least one | The ways an item closes, see below. |
 | `show` | map | `card: true` draws a card in "Needs you" while the item is open and the human can close it. |
 | `holds` | list of holds | The moves of the task that an open item refuses, see [Holds](#holds). Default: none. |
 
 An outcome has `restrict` (required), `note: required` when the close needs a
-note, `when` and `roles` as for `open`, and `done`, the word for an item that
-this outcome closed (default: the name of the outcome, and `withdrawn` for
+note, `when` and `roles` as for `open`, `command` (see
+[Commands](#commands-of-a-profile)), and `done`, the word for an item that this
+outcome closed (default: the name of the outcome, and `withdrawn` for
 `withdraw`).
 
 `restrict` is one name or a list. A name is an agent type, `human`, `any`,
@@ -278,17 +279,39 @@ A move into a status of the category `done` closes each open item of the task,
 of each type, with the outcome `withdraw`. A type need not declare that
 outcome: its item then shows as withdrawn.
 
-`acs assume`, `ack`, `reject` and `withdraw` open and close items of the type
-that [`legacy:`](#legacy) names for `assumption`, else of the type
-`assumption`.
-
 `acs item help` prints `when` and `roles`; nothing else reads them yet.
 
 A type cannot have a name that the dashboard page uses for a kind of its own:
 `answer`, `blocked`, `move`, `note`, `nothing`, `permission`, `proposal`,
 `question`, `review` or `status`. `opener` is not a name for `open.restrict`.
-A profile that removes the type of the four commands (`items: {assumption:
-null}`) stops `acs assume`, `ack`, `reject` and `withdraw`.
+
+### Commands of a profile
+
+`command` on `open` or on an outcome gives `acs` a command of that name. The
+root profile's type `assumption` names `assume`, `ack`,
+`reject` and `withdraw` in this way. A project renames one with a new `command:` on `open`, for `assume`,
+or on the outcome, for the others. `command: null` removes one:
+
+```yaml
+items:
+  assumption:
+    outcomes:
+      acknowledge: {command: ok}
+```
+
+`acs --help` lists these commands under "Commands of the profile", and
+[Commands of the profile](command-reference.md#commands-of-the-profile) says what
+each takes.
+A command works on items of its own type only. A profile that removes the type
+(`items: {assumption: null}`) removes its commands.
+
+`acs check`, and every command that loads the profile, refuses a `command` that
+is the name of a command of acs, and a name that the profile gives twice. So a
+later version of acs with a new command can refuse a profile that loaded before.
+`flag`, on `open` or on an outcome, is kept for a flag of `acs create` and
+`acs edit`. acs does not do it yet: a profile that names one is refused as not
+implemented, and a name
+that acs already has as a flag is refused with that reason.
 
 ## Legacy
 

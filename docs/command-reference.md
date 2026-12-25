@@ -22,7 +22,26 @@ refusal in their place. A command that loads no board, such as `acs version`,
 `-C` with no directory after it, or an empty one (`-C ""`), exits 2 with
 `acs: -C needs a directory`, without reading `ACS_BOARD` or opening any
 project. `acs -h`, `acs --help` or `acs help` prints the command list;
-`acs` with no arguments prints the same list and exits 2.
+`acs` with no arguments prints the same list and exits 2. The list has the
+commands of acs, then those that the [profile of the board](#commands-of-the-profile)
+names. With no board, it has the commands of acs only, and says so.
+
+## Commands of the profile
+
+A profile gives a type of items a [command](profile-reference.md#commands-of-a-profile)
+that opens an item and a command for each outcome. `acs` reads them from the
+profile of the board. With no board, or when the profile does not name it, such
+a command is not known.
+
+| Command of | Usage | What it does |
+|---|---|---|
+| `open` | `ID [--hold] [--arg NAME=VALUE] [--file F] [TEXT]` | Opens an item, and prints nothing. `TEXT` is the argument `text` of the type, and each other argument is an `--arg`. A type with no `text` argument takes no `TEXT`, and a required argument is required here. A type with `open.hold: opener` takes `--hold`, which makes the item [hold the task](profile-reference.md#holds). |
+| an outcome whose note is not required | `ID [SEQ...]`, or `ID SEQ [--file F] NOTE` | Closes the items `SEQ` of the type, or every open one, in one write. A `NOTE` goes with exactly one `SEQ`. |
+| an outcome with `note: required` | `ID SEQ [--file F] NOTE` | Closes the item `SEQ` with the note. |
+| an outcome of a type with `response: text` | `ID SEQ [--file F] [NOTE]` | Closes the one item `SEQ`. `NOTE` is the answer, and can be a number. An outcome with `note: required` requires it. |
+
+The root profile names [`acs assume`](#acs-assume), [`acs ack`](#acs-ack),
+[`acs reject`](#acs-reject) and [`acs withdraw`](#acs-withdraw).
 
 ## Exit codes
 
@@ -30,7 +49,7 @@ project. `acs -h`, `acs --help` or `acs help` prints the command list;
 |---|---|
 | 0 | Success. |
 | 1 | The command refused, or failed. `acs` prints `acs COMMAND: reason` to standard error. See [Troubleshooting](troubleshooting.md). |
-| 2 | No command was given, or the command name is not known. `acs otel` also exits 2 when it has no endpoint, or the protocol is not `http/protobuf`. |
+| 2 | No command was given, or the command name is not known. With no board, the message says why the [commands of a profile](#commands-of-the-profile) are not known. When the profile of the board does not load, a name that is not a command of acs exits 1 with the reason. `acs otel` also exits 2 when it has no endpoint, or the protocol is not `http/protobuf`. |
 | 3 | Only from `acs wait --timeout`: the timeout elapsed with no match. `acs wait` already printed its own outcome, so nothing more goes to standard error. |
 
 ## `acs init`
@@ -813,12 +832,16 @@ $ acs assume DEMO-1 "use a hand-written recursive descent parser, because the gr
 ## `acs ack`
 
 ```
-acs ack ID [SEQ...]
+acs ack ID [SEQ...] | ID SEQ [--file F] NOTE
 ```
 
 Human only. Acknowledges the assumptions named by `SEQ`, or every open
 assumption on the task with no `SEQ`: it closes each with the outcome
-`acknowledge`.
+`acknowledge`. A `NOTE` after a single `SEQ` is kept with the close, and the line that `acs ack`
+prints then names the item. A `SEQ` can start with `#`, in quotes:
+`'#6'`. Without quotes, a shell can read it as a comment, and the command then
+acknowledges every open assumption. `--file F` reads
+the `NOTE` from the file `F`.
 
 ```
 $ acs ack DEMO-1

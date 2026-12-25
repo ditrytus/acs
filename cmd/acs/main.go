@@ -23,6 +23,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"slices"
@@ -61,10 +62,6 @@ func init() {
 		{"ask", "ID [--blocked-by OTHER-ID] [--file F] [TEXT]", "Wait on a decision, or on another task", runAsk},
 		{"answer", "ID [--question N] [--file F] TEXT", "Record an answer, and return the task from its wait", runAnswer},
 		{"note", "ID [--file F] TEXT", "Record a progress note on a task", runNote},
-		{"assume", "ID [--file F] TEXT", "Record a default that was taken instead of asking", runAssume},
-		{"ack", "ID [SEQ...]", "Acknowledge a task's assumptions (human only)", runAck},
-		{"reject", "ID SEQ [--file F] NOTE", "Reject a task's assumption, with a note that says why (human only)", runReject},
-		{"withdraw", "ID SEQ [--file F] NOTE", "Withdraw an open assumption that no longer holds, with a note that says why (the agent type that recorded it, or a human)", runWithdraw},
 		{"item", "open ID TYPE [--arg NAME=VALUE] [--hold] [--file F] [TEXT] | close ID ITEM OUTCOME [--file F] [NOTE] | list [ID] | help [TYPE]", "Open, close and list the items of tasks, and show the types of items of the profile", runItem},
 		{"link", "ID KIND URL", "Record an outside reference of a task, for example its pull request", runLink},
 		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
@@ -126,7 +123,7 @@ func run(args []string) int {
 		dir, args = args[1], args[2:]
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		usage()
+		usage(dir)
 		if len(args) == 0 {
 			return 2
 		}
@@ -156,32 +153,49 @@ var versionNoticeExcluded = map[string]bool{"adopt": true}
 func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
-			commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", !longRunning[c.name]
-			defer func() { commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", false }()
-			err := c.run(dir, args[1:])
-			// The process must not end before the commands that a signal stopped.
-			board.AwaitStopped()
-			code, message := exitCode(err)
-			if message {
-				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
-			}
-			if c.name != "hook" {
-				before := board.EventAsks()
-				printStalePromptNotice()
-				if !versionNoticeExcluded[c.name] {
-					printVersionNotice()
-				}
-				if p := commandProject.loaded; p != nil {
-					p.TraceReaderAsks(before)
-					p.TraceCommandReads(c.name)
-				}
-			}
-			return code
+			return execute(c, dir, args[1:])
 		}
 	}
-	fmt.Fprintf(os.Stderr, "acs: the command %q is not known\n\n", args[0])
-	usage()
+	c, found, err := profileCommand(dir, args[0])
+	reason := ""
+	switch {
+	case found:
+		return execute(c, dir, args[1:])
+	case errors.As(err, new(errNoBoard)):
+		reason = ": " + err.Error()
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "acs %s: %v\n", args[0], err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "acs: the command %q is not known%s\n\n", args[0], reason)
+	usage(dir)
 	return 2
+}
+
+// execute runs the command c, prints its error and the notices that are due,
+// and returns the process exit code.
+func execute(c command, dir string, args []string) int {
+	commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", !longRunning[c.name]
+	defer func() { commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", false }()
+	err := c.run(dir, args)
+	// The process must not end before the commands that a signal stopped.
+	board.AwaitStopped()
+	code, message := exitCode(err)
+	if message {
+		fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
+	}
+	if c.name != "hook" {
+		before := board.EventAsks()
+		printStalePromptNotice()
+		if !versionNoticeExcluded[c.name] {
+			printVersionNotice()
+		}
+		if p := commandProject.loaded; p != nil {
+			p.TraceReaderAsks(before)
+			p.TraceCommandReads(c.name)
+		}
+	}
+	return code
 }
 
 // printStalePromptNotice prints, to stderr only, the one-line notice
@@ -246,18 +260,26 @@ func exitCode(err error) (code int, message bool) {
 	}
 }
 
-func usage() {
+// usage prints the commands of the engine, then those of the profile of the
+// board that dir selects.
+func usage(dir string) {
 	fmt.Fprintln(os.Stderr, "Usage: acs [-C DIR] <command> [flags] [arguments]")
 	fmt.Fprintln(os.Stderr, "\nCommands:")
-	for _, c := range commands {
-		fmt.Fprintf(os.Stderr, "  %-10s %s\n", c.name, c.summary)
-		if c.args != "" {
-			fmt.Fprintf(os.Stderr, "  %-10s   acs %s %s\n", "", c.name, c.args)
-		}
-	}
+	writeCommands(os.Stderr, commands)
+	writeProfileCommands(os.Stderr, dir)
 	fmt.Fprintln(os.Stderr, "\nEnvironment:")
 	fmt.Fprintln(os.Stderr, "  ACS_BOARD  the project root, if -C is not given; a harness session with no ACS_BOARD uses its session index")
 	fmt.Fprintln(os.Stderr, "  ACS_AGENT  your agent type; a human keeps it empty, but not in a harness session")
+}
+
+// writeCommands writes the lines of the command list.
+func writeCommands(w io.Writer, list []command) {
+	for _, c := range list {
+		fmt.Fprintf(w, "  %-10s %s\n", c.name, c.summary)
+		if c.args != "" {
+			fmt.Fprintf(w, "  %-10s   acs %s %s\n", "", c.name, c.args)
+		}
+	}
 }
 
 // parse parses flags that can come before or after the positional arguments.
