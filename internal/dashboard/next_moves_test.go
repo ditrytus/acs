@@ -62,3 +62,48 @@ func TestHandleMoveTakesTheNamedTransition(t *testing.T) {
 		t.Fatalf("unblock: status = %d: %s", status, answer)
 	}
 }
+
+// TestTaskListCarriesTheFailedMove checks that the list answer gives a task
+// its failed triggered move while the task is in the status that the move
+// leaves.
+func TestTaskListCarriesTheFailedMove(t *testing.T) {
+	s, id := newFixtureServer(t)
+	const stored = `action "free-worktree" failed: exit code 1: the worktree has changes`
+	appendRawEvent(t, s.hub.project(), board.TypeActionRan, id, "coordinator", board.ActionRan{
+		Action: "free-worktree", Error: stored, On: "merged", To: "done",
+	})
+
+	failed := func() *failedMoveView {
+		t.Helper()
+		status, body := get(t, s, "/api/tasks")
+		if status != http.StatusOK {
+			t.Fatalf("status = %d: %s", status, body)
+		}
+		var list []struct {
+			ID         string          `json:"id"`
+			FailedMove *failedMoveView `json:"failed_move"`
+		}
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range list {
+			if item.ID == id {
+				return item.FailedMove
+			}
+		}
+		t.Fatalf("no task %s: %s", id, body)
+		return nil
+	}
+
+	want := failedMoveView{On: "merged", To: "done", Action: "free-worktree", Output: stored}
+	if got := failed(); got == nil || *got != want {
+		t.Fatalf("failed_move = %+v, want %+v", got, want)
+	}
+
+	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: "in-progress", Note: "one finding"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := failed(); got != nil {
+		t.Errorf("failed_move after the move = %+v, want none", got)
+	}
+}

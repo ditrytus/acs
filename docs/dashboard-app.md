@@ -46,6 +46,7 @@ kinds:
 - an open assumption
 - a status that you own, for example a proposal, a review or a blocked task
 - a session that waits in its window
+- a triggered move whose action failed
 
 A task with two or more needs counts as one task. To see these tasks,
 untick `nothing` in the **Needs you** block and use no other filter. The

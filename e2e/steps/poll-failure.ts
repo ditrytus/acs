@@ -8,12 +8,26 @@ const id = (world: World, title: string) => world.tasks.get(title)!;
 
 const failing = (world: World) => join(world.project.dir, `action-fails-${world.current}`);
 
+// createFiringTask makes a task in status whose triggered move from it fires,
+// and fails in its action with output.
+async function createFiringTask(world: World, title: string, status: 'human-review' | 'in-development', output: string) {
+  await world.project.addFailingMove(status);
+  await createTaskIn(world, title, status);
+  await writeFile(join(world.project.dir, `conflict-${world.current}`), '');
+  await writeFile(failing(world), output);
+}
+
 Given(
   'a task {string} in human-review whose trigger fires and whose move has an action that fails with {string}',
   async ({ world }, title: string, output: string) => {
-    await createTaskIn(world, title, 'human-review');
-    await writeFile(join(world.project.dir, `conflict-${world.current}`), '');
-    await writeFile(failing(world), output);
+    await createFiringTask(world, title, 'human-review', output);
+  },
+);
+
+Given(
+  'a task {string} in development whose trigger fires and whose move has an action that fails with {string}',
+  async ({ world }, title: string, output: string) => {
+    await createFiringTask(world, title, 'in-development', output);
   },
 );
 

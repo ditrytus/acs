@@ -147,6 +147,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 		OpenQuestion:     openQ,
 		QuestionSequence: question,
 		Column:           taskColumn(v.Status, t.ReturnTo),
+		FailedMove:       newFailedMoveView(t),
 		OpenableLinks:    openableLinks(t.Links),
 		OpenableWorkdir:  s.openableWorkdir(t),
 		Moves:            humanMoves(p.Profile.Workflows[t.Workflow], t.Status),

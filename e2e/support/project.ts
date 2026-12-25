@@ -472,6 +472,22 @@ export class Project {
     await this.replaceInProfile(block, `${block}\n      present:    {from: in-development, to: human-review, restrict: human}`);
   }
 
+  // addFailingMove gives the delivery workflow a move out of status that the
+  // trigger of triggers/conflict.sh makes, with the action of
+  // actions/free-worktree.sh. A profile that has such a move out of status
+  // stays as it is.
+  async addFailingMove(status: 'human-review' | 'in-development'): Promise<void> {
+    if (status === 'human-review') await this.addHumanReviewStatus();
+    const profile = await readFile(join(this.dir, 'profile.yaml'), 'utf8');
+    if (new RegExp(`\\{from: ${status}, [^}]*on: pr-conflict`).test(profile)) return;
+    if (!profile.includes('free-worktree')) {
+      await this.replaceInProfile('triggers:\n', 'actions:\n  free-worktree: {run: actions/free-worktree.sh}\ntriggers:\n  pr-conflict: {probe: triggers/conflict.sh}\n');
+    }
+    const [name, to] = status === 'human-review' ? ['conflict', 'in-development'] : ['stall', 'review'];
+    const first = '      release:    {from: draft, to: new, restrict: human}';
+    await this.replaceInProfile(first, `      ${name}: {from: ${status}, to: ${to}, on: pr-conflict, actions: [free-worktree]}\n${first}`);
+  }
+
   // addReviewMoves gives human-review three moves of the human, in this order:
   // human-sends-back, accept and human-parks. The accept of review gets another
   // name, as two moves of a workflow cannot share one.
