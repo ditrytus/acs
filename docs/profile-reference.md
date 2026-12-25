@@ -466,7 +466,10 @@ move an action refused before is safe to try again. `acs move` records
 an `action.ran` event for each action it runs, with its name, how long
 it took, and its error text if it failed — for a declared action's
 script, the exit code and the tail of its output. A failed action
-refuses the move; the task's status does not change.
+refuses the move; the task's status does not change. A move that a trigger
+fires records a failed action only when its action or its output differs from
+the last failure of that move since the task entered its status; the poll
+still runs the action at each pass where the trigger fires.
 
 ## Who made the move
 

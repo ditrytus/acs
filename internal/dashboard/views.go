@@ -716,12 +716,13 @@ func taskLabel(t *board.Task) string {
 // A needsYouView is the response of `GET /api/needs-you`: [board.NeedsYouView]
 // with a rendered "_html" twin beside each field of free text.
 type needsYouView struct {
-	Waiting     []waitingView         `json:"waiting,omitempty"`
-	Unwatched   []board.UnwatchedView `json:"unwatched,omitempty"`
-	Silent      []board.SilentView    `json:"silent,omitempty"`
-	Needs       []needsTaskView       `json:"needs,omitempty"`
-	Questions   []questionItemView    `json:"questions,omitempty"`
-	Assumptions []assumptionItemView  `json:"assumptions,omitempty"`
+	Waiting     []waitingView          `json:"waiting,omitempty"`
+	Unwatched   []board.UnwatchedView  `json:"unwatched,omitempty"`
+	Silent      []board.SilentView     `json:"silent,omitempty"`
+	Needs       []needsTaskView        `json:"needs,omitempty"`
+	Failed      []board.FailedMoveView `json:"failed_moves,omitempty"`
+	Questions   []questionItemView     `json:"questions,omitempty"`
+	Assumptions []assumptionItemView   `json:"assumptions,omitempty"`
 	// SavedStateOff is [board.NeedsYouView.SavedStateOff].
 	SavedStateOff string `json:"saved_state_off,omitempty"`
 }
@@ -758,7 +759,7 @@ type assumptionItemView struct {
 // newNeedsYouView wraps v as the response body of `GET /api/needs-you`, its
 // own free-text fields rendered through l (see [renderMarkdown]).
 func newNeedsYouView(v board.NeedsYouView, l linker) needsYouView {
-	out := needsYouView{Unwatched: v.Unwatched, Silent: v.Silent, SavedStateOff: v.SavedStateOff}
+	out := needsYouView{Unwatched: v.Unwatched, Silent: v.Silent, Failed: v.Failed, SavedStateOff: v.SavedStateOff}
 	for _, w := range v.Waiting {
 		out.Waiting = append(out.Waiting, waitingView{WaitingView: w, MessageHTML: renderMarkdown(w.Message, l)})
 	}

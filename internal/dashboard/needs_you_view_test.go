@@ -47,3 +47,15 @@ func TestNewNeedsYouViewRendersEveryField(t *testing.T) {
 		})
 	}
 }
+
+// TestNewNeedsYouViewKeepsTheFailedMoves checks that `GET /api/needs-you`
+// carries the failed moves of [board.NeedsYouView].
+func TestNewNeedsYouViewKeepsTheFailedMoves(t *testing.T) {
+	in := board.NeedsYouView{Failed: []board.FailedMoveView{
+		{ID: "T-5", Title: "a task", Status: "review", On: "merged", To: "done", Action: "free-worktree", Output: "the worktree has changes"},
+	}}
+	out := newNeedsYouView(in, linker{})
+	if len(out.Failed) != 1 || out.Failed[0].Output != "the worktree has changes" {
+		t.Fatalf("Failed = %+v, want the failed move of the view", out.Failed)
+	}
+}

@@ -4,6 +4,8 @@ agents:
   developer:   {model: sonnet}
   reviewer:    {model: sonnet}
 task_types: {feature: delivery}
+actions:
+  free-worktree: {run: actions/free-worktree.sh}
 triggers:
   pr-conflict: {probe: triggers/conflict.sh}
 limits:
@@ -29,5 +31,5 @@ workflows:
       present:   {from: in-development, to: human-review, restrict: [developer, human]}
       send-back: {from: in-review, to: in-development, restrict: [reviewer, human]}
       pass:      {from: in-review, to: human-review, restrict: [reviewer, human]}
-      conflict:  {from: human-review, to: in-development, on: pr-conflict}
+      conflict:  {from: human-review, to: in-development, on: pr-conflict, actions: [free-worktree]}
       accept:    {from: human-review, to: done, restrict: human}
