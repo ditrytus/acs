@@ -330,7 +330,7 @@ reject:
 | Key | Meaning |
 |---|---|
 | `to` | Required. An agent type, `opener` (the agent type that opened the item) or `owner` (the owner of the task's status). One `to` cannot be there twice. |
-| `else` | The same names as `to`. It gets the pointer when `to` has no session on the task. With no `else`, or when `else` has none, the coordinator gets it. |
+| `else` | The same names as `to`. It gets the pointer when the engine cannot reach `to`: an agent type of the scope `task` that has no session on the task and does not own its status. With no `else`, or when the engine cannot reach `else` either, the coordinator gets it. An agent type of the scope `project` is always reached: with no live session, the delivery fails. |
 | `say` | A sentence that the pointer carries. |
 
 The pointer names the task, the item, the outcome and the `say` sentence, for
@@ -348,14 +348,15 @@ Read the note. Read acs show DEMO-1`. The note of the close stays on the board.
 The command that closes the item delivers the pointer. The withdrawal that a move to a `done`
 status makes for each open item gives no pointer. The log holds each
 attempt as `item.delivered`. A failed attempt stays in `acs show` as
-`not delivered`, and each pass of `acs poll`, `acs relay` or `acs wait` tries
-it again until it succeeds or the task is final. The first failed attempt
+`not delivered`, and each pass of `acs poll`, `acs relay` or `acs wait --poll`
+tries it again until it succeeds or the task is final. The first failed attempt
 wakes the coordinator. With `ACS_BACKEND=none` there is no session, and a close
 owes no pointer.
 
 `acs check` refuses a `to` or an `else` that is not an agent type, `opener` or
-`owner`. One exception: a profile with no architect keeps the root's route, and
-the coordinator gets the pointer.
+`owner`. One exception: a profile with no architect keeps the root's route.
+There the coordinator gets the pointer when the engine cannot reach the
+opener.
 
 ## Legacy
 

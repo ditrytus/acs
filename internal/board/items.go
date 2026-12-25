@@ -272,7 +272,8 @@ func checkItemArgs(typ string, it *profile.ItemType, args map[string]string) err
 }
 
 // CloseItem closes the open item seq of the task id with an outcome of its
-// type, and records note with it. The actor a, from a session on the task
+// type, records note with it and gives the pointers of the outcome's route. The
+// actor a, from a session on the task
 // session, must be one that the outcome lets choose it. Only a human can close
 // an item whose type the profile does not have, with any outcome.
 func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note string) error {

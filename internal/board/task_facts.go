@@ -62,7 +62,11 @@ func (t *Task) record(e eventlog.Event) {
 
 // apply folds e, an event of the task, into f.
 func (f *eventFacts) apply(e eventlog.Event) {
-	f.hasLast, f.lastSeq, f.lastTime = true, e.Seq(), e.Time
+	// A delivery that the engine failed is no activity of the task, so its
+	// retries do not hide a silent one.
+	if !failedDelivery(e) {
+		f.hasLast, f.lastSeq, f.lastTime = true, e.Seq(), e.Time
+	}
 	f.applySpawn(e)
 	if e.ShortType() == TypeTaskAsked {
 		var d TaskAsked

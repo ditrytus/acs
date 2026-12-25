@@ -516,8 +516,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
-// hand), task.linked, item.opened, any other item.closed, a prompt
-// acknowledgement, approval.given, a task.edited that changes only the
+// hand), task.linked, item.opened, any other item.closed, an item.delivered
+// that is not a first failure, a prompt acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
 func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool, error) {

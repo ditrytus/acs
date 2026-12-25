@@ -108,6 +108,7 @@ Feature: an item is what is open on a task
     Given a fixture project with the e2e profile, backend cmux and a fake cmux
     And a task "First" in in-development with a developer session that is alive
     And the developer recorded an assumption on "First"
+    And a coordinator session that is alive
     When the human rejects that assumption with the note "use the other port"
     Then the developer's session is sent a pointer that names "First", the item and the outcome
     And the coordinator's session is sent nothing

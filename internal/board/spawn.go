@@ -749,8 +749,8 @@ func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members 
 	return group, anchor, liveSessionRefs(s, b.Name(), p.Log.Now())
 }
 
-// spawnLockPath returns the path of the advisory lock file that serializes
-// every attempt to spawn task id's agent session: [Project.Spawn] and
+// spawnLockPath returns the path of the advisory lock file of id and agent. For
+// an agent type, it serializes every attempt to spawn that session of task id: [Project.Spawn] and
 // [Project.agentSpawnAction] share it, so that two calls at the same moment
 // cannot both decide that no live session exists and both start one.
 func spawnLockPath(root, id, agent string) string {
@@ -884,14 +884,12 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		}
 
 		if d.Kind == sessionNone && w.Statuses[t.Status].Instance == "reuse" {
-			ref, found, err := b.Find(ctx, plan.Place)
-			if err != nil {
-				return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
+			var window string
+			if d, window, err = p.unloggedWindow(ctx, b, plan, events); err != nil {
+				return SpawnResult{}, err
 			}
-			if found && p.harnessGone(lastHookWithProcess(events, plan.Agent)) {
-				d = sessionDecision{Kind: sessionDead, Ref: ref, Reason: "its harness process is gone"}
-			} else if found {
-				res.Reused, res.Ref = true, ref
+			if window != "" {
+				res.Reused, res.Ref = true, window
 				return res, nil
 			}
 		}
@@ -902,6 +900,23 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		res.Note = "instance: new; the previous session was closed"
 	}
 	return res, err
+}
+
+// unloggedWindow looks for a window of the session of plan that the log does
+// not hold, such as one that a human opened. window is its reference when a
+// session can still run in it, and d says that it is dead when the recorded
+// harness process is gone. Both are zero when b finds no window.
+func (p *Project) unloggedWindow(ctx context.Context, b Backend, plan SpawnPlan, events []eventlog.Event) (d sessionDecision, window string, err error) {
+	ref, found, err := b.Find(ctx, plan.Place)
+	switch {
+	case err != nil:
+		return d, "", fmt.Errorf("looking for an existing session: %w", err)
+	case !found:
+		return d, "", nil
+	case p.harnessGone(lastHookWithProcess(events, plan.Agent)):
+		return sessionDecision{Kind: sessionDead, Ref: ref, Reason: "its harness process is gone"}, "", nil
+	}
+	return d, ref, nil
 }
 
 // pendingEvents returns the events that an earlier action of the move

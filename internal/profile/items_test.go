@@ -16,6 +16,13 @@ func TestValidateItems(t *testing.T) {
 		change(it)
 		return it
 	}
+	rootEntry := ItemRoute{To: ActorOpener, Else: "architect", Say: "read"}
+	route := func(entries ...ItemRoute) func(*ItemType) {
+		return func(t *ItemType) {
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Route: entries}}
+		}
+	}
+	rootItems := map[string]*ItemType{"remark": remark(route(rootEntry))}
 	for _, tc := range []struct {
 		name, typ string
 		change    func(*ItemType)
@@ -39,6 +46,10 @@ func TestValidateItems(t *testing.T) {
 		{"another choice of the hold", "remark", func(t *ItemType) { t.Open.Hold = "human" }, nil, "not implemented"},
 		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"question": "remark"}, "not implemented"},
 		{"legacy names no type", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "gone"}, "not a type"},
+		{"a route with no to", "remark", route(ItemRoute{}), nil, "has no to"},
+		{"a route to twice", "remark", route(ItemRoute{To: ActorOwner}, ItemRoute{To: ActorOwner}), nil, "there twice"},
+		{"a route with an unknown else", "remark", route(ItemRoute{To: ActorOpener, Else: "nobody"}), nil, `else "nobody"`},
+		{"the root's own entry", "remark", route(rootEntry), nil, ""},
 		{"legacy names a type with other outcomes", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "remark"}, `no outcome "acknowledge"`},
 		{"a command", "remark", func(t *ItemType) { t.Open.Command = "remark" }, nil, ""},
 		{"a command of the engine", "remark", func(t *ItemType) { t.Open.Command = "move" }, nil, `items.remark.open.command: "move" is a command of the engine`},
@@ -54,7 +65,7 @@ func TestValidateItems(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := &Profile{Items: map[string]*ItemType{tc.typ: remark(tc.change)}, Legacy: tc.legacy}
+			p := &Profile{Items: map[string]*ItemType{tc.typ: remark(tc.change)}, Legacy: tc.legacy, rootItems: rootItems}
 			err := errors.Join(p.validateItems()...)
 			switch {
 			case tc.want == "" && err != nil:

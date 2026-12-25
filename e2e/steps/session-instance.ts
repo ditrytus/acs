@@ -9,6 +9,7 @@ import { repoRoot } from '../support/paths.ts';
 import { processesOf } from '../support/processes.ts';
 import { writeRecorder } from '../support/scripts.ts';
 import { seenByCheck, writeScript } from './settings.ts';
+import { confirmingPointers } from './pointers.ts';
 
 // A TabsNoted holds the refs of the tabs of the task, by title, as they were
 // when a step noted them.
@@ -130,9 +131,7 @@ Given('a task {string} in in-development with a reader session that is alive', a
   await liveSession(world, 'developer');
   await world.project.acsAs('developer', id, 'move', id, 'in-review');
   await liveSession(world, 'reader');
-  let finished = false;
-  const pending = world.project.acsAs('coordinator', id, 'move', id, 'in-development').finally(() => (finished = true));
-  await Promise.all([pending, world.project.confirmWake('developer', id, () => finished)]);
+  await confirmingPointers(world, () => world.project.acsAs('coordinator', id, 'move', id, 'in-development'));
   await noteTabs(world);
 });
 

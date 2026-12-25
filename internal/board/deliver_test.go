@@ -49,16 +49,16 @@ func newDeliveryFixture(t *testing.T) *deliveryFixture {
 // window ref, alive when pid is 4242.
 func (f *deliveryFixture) session(t *testing.T, agent, subject, ref string, pid int) {
 	t.Helper()
-	at := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	at := time.Date(2026, 1, 1, 9, len(f.sessions), 0, 0, time.UTC)
 	mustRawEvent(t, f.p, coordinator, at, TypeSessionSpawned, subject, SessionSpawned{Agent: agent, Name: "acs-test-" + subject + agent, Backend: "fake", Ref: ref})
-	mustRawEvent(t, f.p, Actor{Name: agent}, at.Add(time.Second), TypeSessionStarted, subject, SessionStarted{SessionID: "s-" + agent, PID: pid, PIDStarted: time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)})
+	mustRawEvent(t, f.p, Actor{Name: agent}, at.Add(time.Second), TypeSessionStarted, subject, SessionStarted{SessionID: "s-" + agent + ref, PID: pid, PIDStarted: time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)})
 	f.p.Log.Now = func() time.Time { return at.Add(time.Minute) }
 	f.sessions[ref] = [2]string{agent, subject}
 	f.b.onWake = func(message string) {
 		ref := f.b.wakeRef
 		f.typed[ref] = append(f.typed[ref], message)
 		s := f.sessions[ref]
-		mustRawEvent(t, f.p, Actor{Name: s[0]}, time.Now().UTC(), TypeSessionTurnStarted, s[1], SessionTurnStarted{SessionID: "s-" + s[0], Text: message})
+		mustRawEvent(t, f.p, Actor{Name: s[0]}, time.Now().UTC(), TypeSessionTurnStarted, s[1], SessionTurnStarted{SessionID: "s-" + s[0] + ref, Text: message})
 	}
 }
 
@@ -75,12 +75,8 @@ func (f *deliveryFixture) reject(t *testing.T) {
 
 func (f *deliveryFixture) attempts(t *testing.T) []ItemDelivered {
 	t.Helper()
-	events, err := f.p.Log.ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out []ItemDelivered
-	for _, e := range events {
+	for _, e := range mustRead(t, f.p) {
 		if e.ShortType() != TypeItemDelivered {
 			continue
 		}
@@ -126,7 +122,7 @@ func TestADeadSessionOfTheRecipientIsResumedWithThePointer(t *testing.T) {
 	f.b.onStart = reportSessionStart(t, f.p, developer, f.task)
 	f.reject(t)
 	plan := f.b.startPlan
-	if want := restoredMessage + " " + f.pointer(sayArchitect); plan.ResumeSessionID != "s-developer" || plan.Message != want {
+	if want := restoredMessage + " " + f.pointer(sayArchitect); plan.ResumeSessionID != "s-developerworkspace:1" || plan.Message != want {
 		t.Errorf("plan = resume %q with %q, want s-developer with %q", plan.ResumeSessionID, plan.Message, want)
 	}
 	if got := f.attempts(t); len(got) != 1 || got[0].Result != resultDelivered || got[0].Session != "workspace:30" {
@@ -187,12 +183,8 @@ func TestAFailedDeliveryWakesTheWaitOnceAndThePassRepeatsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, err := f.p.Log.ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var waking []bool
-	for _, e := range events {
+	for _, e := range mustRead(t, f.p) {
 		if e.ShortType() != TypeItemDelivered {
 			continue
 		}
@@ -232,5 +224,123 @@ func TestAProjectRoleWithNoSessionIsNotDeliveredAndAFinalTaskIsNotRetried(t *tes
 	f.p.runDeliveries(f.p.State)
 	if got := f.attempts(t); len(got) != 1 {
 		t.Errorf("attempts = %+v, want none after the task is final", got)
+	}
+}
+
+// A route with two entries for one dead session resumes it once: the second
+// entry types into the session that the first one started.
+func TestASecondEntryForTheSameSessionDoesNotStartItAgain(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.p.Profile.Items["assumption"].Outcomes["reject"] = profile.ItemOutcome{
+		Restrict: profile.Actors{profile.ActorHuman},
+		Route:    []profile.ItemRoute{{To: profile.ActorOpener, Say: "one"}, {To: profile.ActorOwner, Say: "two"}},
+	}
+	f.session(t, "developer", f.task, "workspace:1", 999)
+	f.sessions["workspace:30"] = [2]string{"developer", f.task}
+	// The resumed harness has a live process, as a real one does.
+	f.b.onStart = func(plan SpawnPlan) {
+		mustRawEvent(t, f.p, developer, f.p.Log.Now(), TypeSessionStarted, f.task, SessionStarted{SessionID: plan.ResumeSessionID, PID: 4242, PIDStarted: time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)})
+	}
+	f.reject(t)
+	if want := []string{"close:workspace:1", "start"}; !slices.Equal(f.b.calls, want) {
+		t.Errorf("calls = %v, want %v", f.b.calls, want)
+	}
+	if got := f.typed["workspace:30"]; len(got) != 1 || !strings.Contains(got[0], "two") {
+		t.Errorf("typed into the resumed window: %q, want the second pointer", got)
+	}
+}
+
+// The session can come back between the command and the delivery, so the
+// decision is made under the lock of the session.
+func TestADeliveryDecidesAfterItHasTheLockOfTheSession(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.session(t, "developer", f.task, "workspace:1", 999)
+	f.sessions["workspace:9"] = [2]string{"developer", f.task}
+	held := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- withSpawnLock(f.p.Root, f.task, "developer", func() error {
+			close(held)
+			time.Sleep(200 * time.Millisecond)
+			f.session(t, "developer", f.task, "workspace:9", 4242)
+			return nil
+		})
+	}()
+	<-held
+	f.reject(t)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(f.b.calls) != 0 || len(f.typed["workspace:9"]) != 1 {
+		t.Errorf("calls = %v, typed = %v, want the pointer typed into the session that came back", f.b.calls, f.typed)
+	}
+}
+
+func TestAPointerWhoseTurnStartedLateIsNotTypedAgain(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.session(t, "developer", f.task, "workspace:1", 4242)
+	typed := 0
+	f.b.onWake = func(string) { typed++ }
+	f.reject(t)
+	mustRawEvent(t, f.p, developer, time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC), TypeSessionPromptQueued, f.task, SessionTurnStarted{SessionID: "s-developer", Text: f.pointer(sayArchitect)})
+	f.p.runDeliveries(f.p.State)
+	if got := f.attempts(t); typed != 1 || len(got) != 2 || got[1].Result != resultDelivered {
+		t.Errorf("typed %d times, attempts = %+v", typed, got)
+	}
+}
+
+func TestAFailedAttemptIsNoActivityOfTheTask(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	mustMove(t, f.p, developer, f.task, "review")
+	f.reject(t)
+	before := taskState(t, f.p, f.task).facts.lastSeq
+	f.p.runDeliveries(f.p.State)
+	if got := taskState(t, f.p, f.task).facts.lastSeq; got != before || len(f.attempts(t)) != 2 {
+		t.Errorf("last activity = #%d, want #%d after %d attempts", got, before, len(f.attempts(t)))
+	}
+}
+
+func TestAnAcknowledgementWithARouteDelivers(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.p.Profile.Items["assumption"].Outcomes["acknowledge"] = profile.ItemOutcome{
+		Restrict: profile.Actors{profile.ActorHuman}, Route: []profile.ItemRoute{{To: profile.ActorOpener}},
+	}
+	f.session(t, "developer", f.task, "workspace:1", 4242)
+	if err := f.p.AckTask(human, f.task, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.typed["workspace:1"]; len(got) != 1 {
+		t.Errorf("typed = %q, want one pointer", got)
+	}
+}
+
+func TestOnlyTheOwnerOfTheCurrentStatusIsStarted(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	if _, err := f.p.AskTask(developer, Ask{ID: f.task, Text: "Which port?"}); err != nil {
+		t.Fatal(err)
+	}
+	f.session(t, "architect", "", "workspace:3", 4242)
+	f.reject(t)
+	if f.b.startCalled || len(f.typed["workspace:3"]) != 1 {
+		t.Errorf("started = %v, typed = %v, want no start and the pointer to the architect", f.b.startCalled, f.typed)
+	}
+}
+
+func TestABuildThatMayNotWriteSendsNothing(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.session(t, "developer", f.task, "workspace:1", 4242)
+	f.b.wakeErr = errors.New("surface not found")
+	f.reject(t)
+	f.b.wakeErr, f.b.wakeCalled = nil, false
+	f.p.Config.Fixture = false
+	if errs := f.p.runDeliveries(f.p.State); len(errs) != 1 || !errors.Is(errs[0], ErrLiveBoard) || f.b.wakeCalled {
+		t.Errorf("errors = %v, typed = %v, want a refusal and nothing typed", errs, f.b.wakeCalled)
 	}
 }

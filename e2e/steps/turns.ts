@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { confirmingPointers } from './pointers.ts';
 
 export async function developerInTurn(world: World, title: string, at?: string): Promise<void> {
   const clock: Record<string, string> = at ? { ACS_FIXTURE_NOW: at } : {};
@@ -72,9 +73,7 @@ When("the developer's session reports a prompt {string}", async ({ world }, prom
 });
 
 When("the coordinator sends the task back and the developer's session queues the pointer", async ({ world }) => {
-  let finished = false;
-  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development').finally(() => (finished = true));
-  await Promise.all([pending, world.project.confirmWake('developer', world.current, () => finished)]);
+  await confirmingPointers(world, () => world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development'));
 });
 
 Then("the task's history says that a prompt was queued for the developer, with that text", async ({ world }) => {

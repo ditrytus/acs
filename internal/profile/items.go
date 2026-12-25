@@ -196,8 +196,9 @@ type ItemOutcome struct {
 
 // An ItemRoute is one recipient of the pointer to a closed item. To and Else
 // are each an agent type, [ActorOpener] or [ActorOwner]. The engine uses Else
-// when To has no session on the task, and the coordinator when Else is empty
-// or has none.
+// when it cannot reach To: an agent type of the scope task that has no session
+// on the task and does not own its status. It uses the coordinator when it can
+// reach neither. An agent type of the scope project is always reached.
 type ItemRoute struct {
 	To   string `yaml:"to"`
 	Else string `yaml:"else"`

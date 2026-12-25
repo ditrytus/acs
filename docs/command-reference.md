@@ -285,6 +285,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `after`, `awaited_by` | The task IDs this task finishes after, and the task IDs that list this task in their after list. |
 | `waits_for` | The blockers that are not done yet, plus the task an `ask --blocked-by` interrupt names. |
 | `last_note` | The task's last note. |
+| `undelivered` | The pointers that were not delivered: `item`, `type`, `outcome`, `to` and `why`, which is empty before the first attempt. |
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
 | `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `background` (see [Background work](agents.md#background-work-at-the-end-of-a-turn): `known`, `work` with the `kind`, `id`, `text` and `schedule` of each piece, and `before_turn` when a turn started after the stop that reported it; `known` true with no `work` means none. `acs show` prints it on a line under the line of each session that is not closed: `background: command "make build"`, `background: none` or `background: not known`, with `(from before this turn)` when `before_turn` is set), `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own button that shows the window). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `turn_origin` is `human`, `background` or `unknown`: what gave the session the prompt of its current or last turn (see [The origin of a turn](agents.md#the-origin-of-a-turn)). `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `subagent` is what the harness reported about the tool calls of the session's subagents: `in_tool` and `in_tool_since` for the call that has run longest, missing when none runs and for a session that ended or closed, and `last_activity`, the time of the last tool use of a subagent. With no `subagent`, it is not known if a subagent runs; it never means that none does. A subagent's call changes none of `state`, `last_activity`, `last_tool`, `in_tool` and `in_tool_since` of the session, except that a subagent's tool use ends a `waiting` state. `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line, also for a session that acs recorded as ended with the reason `gone`; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither `process_gone` nor `process_gone_since` is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
@@ -846,6 +847,9 @@ prints then names the item. A `SEQ` can start with `#`, in quotes:
 acknowledges every open assumption. `--file F` reads
 the `NOTE` from the file `F`.
 
+When that outcome has a [route](profile-reference.md#route), the
+command also delivers its pointers, as `acs item close` does.
+
 ```
 $ acs ack DEMO-1
 DEMO-1: acknowledged by human (from session 77982911)
@@ -924,7 +928,9 @@ the types of items of the profile.
   the task; only a type with `hold: opener` takes it.
 - `close` closes the open item `ITEM` with `OUTCOME`. The outcome's
   `restrict` says who can choose it. An outcome with `note: required` needs
-  `NOTE`. The first close of an item wins.
+  `NOTE`. The first close of an item wins. When the outcome has a
+  [route](profile-reference.md#route), the command delivers its pointers: it can
+  type into a session, resume one or start one, and it waits for the turn.
 - `list` prints a line for each open item of the task `ID`, or of every task.
 - `help` prints each type, or `TYPE`: what an item of it means, who opens it
   and when, its arguments, and its outcomes.
@@ -1196,6 +1202,10 @@ tasks, the older task moves. The pass does not move a task that changed
 status after the pass started, and says so on a `not moved` line. An
 earlier move of the same pass can cause such a change. The pass does not
 run the probes of a task that was created after it started.
+
+After the moves, the pass tries again each pointer of a
+[route](profile-reference.md#route) that was not delivered, on a task that is
+not final.
 
 ```
 $ acs poll

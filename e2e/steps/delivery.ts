@@ -1,11 +1,10 @@
 import { expect } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { Given, Then, When } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { addArchitect } from './assumptions.ts';
-import { checkOutcome } from './check.ts';
+import { checkOutcome, writeProse } from './check.ts';
 import { liveSession, startTask } from './cmux.ts';
+import { noteItem } from './items.ts';
 import { confirmingPointers, sentPointers } from './pointers.ts';
 
 const say = 'The human rejected this default. Read the note.';
@@ -14,9 +13,13 @@ const id = (world: World, title: string) => world.tasks.get(title)!;
 
 async function assume(world: World, title: string): Promise<void> {
   await world.project.acsAs('developer', id(world, title), 'assume', id(world, title), 'the default port is kept');
-  const opened = (await world.project.history(id(world, title))).filter((e) => e.type.endsWith('item.opened'));
-  world.noted.set('item', opened.at(-1)!.sequence);
+  await noteItem(world, id(world, title));
 }
+
+Given('a coordinator session that is alive', async ({ world }) => {
+  await world.project.acs('start', 'coordinator');
+  await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
+});
 
 Given('the developer recorded an assumption on {string}', async ({ world }, title: string) => {
   await assume(world, title);
@@ -25,8 +28,7 @@ Given('the developer recorded an assumption on {string}', async ({ world }, titl
 Given('a task {string} in human-review with an assumption by a developer whose session is closed', async ({ world }, title: string) => {
   await world.project.useFakeCmux();
   await addArchitect(world);
-  await mkdir(join(world.project.dir, 'agents'), { recursive: true });
-  await writeFile(join(world.project.dir, 'agents', 'architect.md'), 'You are the architect.\n');
+  await writeProse(world, 'agents/architect.md', 'You are the architect.');
   await world.project.addHumanReviewStatus();
   await world.project.replaceInProfile('present:    {from: in-development, to: human-review, restrict: human}', 'present:    {from: in-development, to: human-review, restrict: human, actions: [agents.close]}');
   await world.project.acs('start', 'architect');

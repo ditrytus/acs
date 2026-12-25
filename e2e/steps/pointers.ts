@@ -29,8 +29,8 @@ async function typed(world: World): Promise<Pointer[]> {
   return out;
 }
 
-// confirmingPointers runs command and starts, in each session that a pointer is
-// typed into meanwhile, the turn that the pointer starts.
+// confirmingPointers runs command. While it runs, each text that is typed into
+// a session starts a turn of that session, as a real session would.
 export async function confirmingPointers<T>(world: World, command: () => Promise<T>): Promise<T> {
   let seen = (await typed(world)).length;
   let finished = false;
