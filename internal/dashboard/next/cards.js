@@ -127,17 +127,18 @@ const title = (name) => name.charAt(0).toUpperCase() + name.slice(1);
 
 // Item is the card of an item: a box, and a button for each outcome that the
 // human can choose. When one outcome needs a note and others do not, it is the
-// objection to the item.
+// objection to the item. A card whose item takes an answer has no objection:
+// each outcome sends the text of the box.
 function Item({ card, task, box, off, busy }) {
   const free = card.outcomes.filter((o) => !o.note_required);
   const noted = card.outcomes.filter((o) => o.note_required);
-  const objects = free.length > 0 && noted.length === 1;
+  const answers = card.response === "text";
+  const objects = !answers && free.length > 0 && noted.length === 1;
   const act = (o) => (objects ? (o.note_required ? "object" : "ack") : "close");
   const label = (o) => (o.note_required && objects ? "Object with this text" : title(o.name));
   const choose = (o) => () => off || send(card, task, act(o), box.current.value, o);
   const first = free[0] || noted[0];
-  const keyed = () => choose((box.current.value.trim() && noted[0]) || first)();
-  const answers = card.response === "text";
+  const keyed = () => choose(objects && box.current.value.trim() ? noted[0] : first)();
   const placeholder = answers ? "Your answer" : objects ? "Only when you object: say what to do in its place" : "A note, if you want one";
   const hint = objects ? `⌘↵: “${title(first.name)}” if the box is empty, else “Object with this text”` : `⌘↵ presses “${label(first)}”`;
   return html`<${Heading} card=${card} verb=${card.verb} />

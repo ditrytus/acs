@@ -236,3 +236,34 @@ Then('the text {string} is not lost', expectAnswerBox);
 When('the question of {string} is answered from the command line', async ({ world }, title: string) => {
   await world.project.acs('answer', idOf(world, title), 'green');
 });
+
+const answeredRemark = `items:
+  remark:
+    description: A remark that waits for an answer.
+    args:
+      text: {kind: text, required: true}
+    open: {restrict: any}
+    response: text
+    show: {card: true}
+    outcomes:
+      seen: {restrict: human}
+      refuse: {restrict: human, note: required}
+`;
+
+// The card of an item has the name of its type as its kind.
+const remark = 'remark' as CardKind;
+
+Given('a task {string} in development with an open remark {string} that takes an answer', async ({ world }, title: string, text: string) => {
+  await world.project.addToProfile(answeredRemark);
+  const id = await developing(world, title);
+  await world.project.acsAs('developer', id, 'item', 'open', id, 'remark', text);
+});
+
+When('the human writes {string} on the card of the remark and presses {string}', async ({ world }, answer: string, button: string) => {
+  await world.nextCards.write(answer, remark);
+  await world.nextCards.press(remark, button);
+});
+
+Then("the task's history says that the human closed the remark with {string} and the answer {string}", async ({ world }, outcome: string, answer: string) => {
+  await expectHistory(world, `human closed item #${await sequenceOf(world, world.current, 'opened remark on')} on **${world.current}** with ${outcome}: ${answer}`);
+});

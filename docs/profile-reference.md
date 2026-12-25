@@ -211,7 +211,7 @@ items:
 | `description` | string | What an item of the type means for its task. `acs item help` prints it. |
 | `args` | map of name to argument | What the opener gives. An argument has `kind` (`text` is the only kind), `required` and `help`. |
 | `open` | map | Who opens an item: `restrict` (required), and `when` and `roles` (a sentence for one agent type), which say when to open one. |
-| `response` | `none` or `text` | Whether a close gives an answer as text. Default: `none`. With `text`, the card has a box for the answer. |
+| `response` | `none` or `text` | Whether a close gives an answer as text. Default: `none`. Each card has a box for a note. With `text`, the box asks for the answer, and every button of the card sends it, so no button is an objection. |
 | `outcomes` | map of name to outcome, at least one | The ways an item closes, see below. |
 | `show` | map | `card: true` draws a card in "Needs you" while the item is open and the human can close it. |
 
@@ -226,7 +226,7 @@ status) or `project` (an agent type of the scope `project`, from a session of
 the project).
 
 A card offers the outcomes that the human can choose and that are not for the
-opener, such as a withdrawal. When there is exactly one such outcome that needs
+opener, such as a withdrawal. With `response: none`, when there is exactly one such outcome that needs
 a note beside others that do not, the card names it "Object with this text".
 
 The type of an item and its arguments are on the item. Its outcomes and how it

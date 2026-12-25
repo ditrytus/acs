@@ -894,8 +894,8 @@ the types of items of the profile.
 - `help` prints each type, or `TYPE`: what an item of it means, who opens it
   and when, its arguments, and its outcomes.
 
-An open item whose type is no longer in the profile holds nothing, and only a
-human can close it, with any outcome.
+Only a human can close an open item whose type is no longer in the profile,
+with any outcome.
 
 ```
 $ acs item open DEMO-1 remark "the port is fixed"

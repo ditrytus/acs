@@ -299,7 +299,7 @@ items; see the [command reference](command-reference.md#acs-item).
 
 "Needs you" shows a card for each open item whose type says `show: {card:
 true}` and that the human can close. An open item of a type that the profile
-no longer declares holds nothing and waits for nothing; only a human can close
+no longer declares has no card; only a human can close
 it, and `acs check` lists it.
 
 ## Assumptions
