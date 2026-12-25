@@ -61,7 +61,7 @@ for (const [agent, name] of [
     const item = world.noted.get('item')!;
     const mine = (await sentPointers(world)).filter((p) => p.agent === agent && p.text.includes(`#${item} rejected`));
     expect(mine.length).toBeGreaterThan(0);
-    const delivered = (await world.project.history(world.current)).filter((e) => e.type.endsWith('item.delivered'));
+    const delivered = (await world.project.events()).filter((e) => e.type.endsWith('.item.delivered'));
     expect(delivered.at(-1)!.data).toMatchObject({ item: Number(item), role: agent, result: 'delivered' });
   });
 }

@@ -190,6 +190,19 @@ type ItemOutcome struct {
 	// Done is the word for an item that this outcome closed. The name of the
 	// outcome is the word when Done is empty.
 	Done string `yaml:"done"`
+	// Route names who gets a pointer when the outcome closes an item.
+	Route []ItemRoute `yaml:"route"`
+}
+
+// An ItemRoute is one recipient of the pointer to a closed item. To and Else
+// are each an agent type, [ActorOpener] or [ActorOwner]. The engine uses Else
+// when To has no session on the task, and the coordinator when Else is empty
+// or has none.
+type ItemRoute struct {
+	To   string `yaml:"to"`
+	Else string `yaml:"else"`
+	// Say is a sentence that the pointer carries.
+	Say string `yaml:"say"`
 }
 
 // ItemShow says how an item of a type is drawn.
@@ -302,6 +315,31 @@ func (p *Profile) hasStatus(name string) bool {
 	return false
 }
 
+// validateRoute checks the route of one outcome. The else of a route that only
+// the built-in root declares may name an agent type that the profile does not
+// have, because the root cannot know which agent types a project has.
+func (p *Profile) validateRoute(add func(string, ...any), where string, route []ItemRoute, fromRoot bool) {
+	known := func(word string) bool {
+		_, ok := p.Agents[word]
+		return ok || word == ActorOpener || word == ActorOwner
+	}
+	seen := map[string]bool{}
+	for _, r := range route {
+		switch {
+		case r.To == "":
+			add("%s: an entry has no to", where)
+		case !known(r.To):
+			add("%s: to %q is not an agent type, opener or owner", where, r.To)
+		case seen[r.To]:
+			add("%s: to %q is there twice", where, r.To)
+		}
+		seen[r.To] = true
+		if r.Else != "" && !known(r.Else) && !fromRoot {
+			add("%s: else %q is not an agent type, opener or owner", where, r.Else)
+		}
+	}
+}
+
 // validateItems checks the item types and the legacy map.
 func (p *Profile) validateItems() []error {
 	var errs []error
@@ -406,6 +444,7 @@ func (p *Profile) validateItems() []error {
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
 			names(where, name, o.Command, o.Flag)
+			p.validateRoute(add, where+".route", o.Route, p.rootRoutes[name+"."+outcome])
 			if o.Note != "" && o.Note != ItemNoteRequired {
 				add("%s: note %q is not known (known: %s)", where, o.Note, ItemNoteRequired)
 			}

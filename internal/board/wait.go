@@ -500,8 +500,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // caller's own last move, not something for caller to wake up to.
 //
 // Waking: a task moved; a question asked or answered; an item closed with an
-// outcome that objects to it, such as the rejection of an assumption; a task
-// created;
+// outcome that objects to it, such as the rejection of an assumption; the
+// first failed delivery of a pointer; a task created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
 // action.ran of agent.spawn whose result is bare "found" — agent.spawn
@@ -532,6 +532,8 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 		return true, nil
 	case TypeItemClosed:
 		return p.objects(s, e), nil
+	case TypeItemDelivered:
+		return firstFailure(s, e), nil
 	case TypeSessionEnded:
 		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive), nil
 	case TypeCheckRan:

@@ -187,6 +187,7 @@ func (t *Task) clone() *Task {
 		c.Items = make([]*Item, len(t.Items))
 		for i, item := range t.Items {
 			cp := *item
+			cp.Owed = slices.Clone(item.Owed)
 			c.Items[i] = &cp
 		}
 	}

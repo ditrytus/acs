@@ -71,6 +71,21 @@ func showHeaderSection(p *board.Project, s *board.State, t *board.Task, st profi
 	}
 	b.WriteString(showStackLines(s, t, paint))
 	b.WriteString(showAfterLines(s, t, paint))
+	b.WriteString(showUndeliveredLines(p, t))
+	return b.String()
+}
+
+// showUndeliveredLines prints each pointer that the engine owes for an item of
+// t, with the recipient and why the last attempt failed.
+func showUndeliveredLines(p *board.Project, t *board.Task) string {
+	var b strings.Builder
+	for _, u := range p.Undelivered(t) {
+		why := u.Why
+		if why == "" {
+			why = "not tried yet"
+		}
+		fmt.Fprintf(&b, "not delivered: %s #%d %s to %s: %s\n", u.Type, u.Item, u.Outcome, u.To, why)
+	}
 	return b.String()
 }
 

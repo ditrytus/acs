@@ -56,6 +56,9 @@ type TaskView struct {
 
 	LastNote string `json:"last_note,omitempty" yaml:"last_note,omitempty"`
 
+	// Undelivered is the pointers that the engine owes for items of the task.
+	Undelivered []Undelivered `json:"undelivered,omitempty" yaml:"undelivered,omitempty"`
+
 	// Links is the task's outside references, by kind, from acs link.
 	Links map[string]string `json:"links,omitempty" yaml:"links,omitempty"`
 
@@ -309,6 +312,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 		AwaitedBy:      s.AwaitedBy(t.ID),
 		ReturnDeferred: p.ReturnDeferredText(s, t),
 		LastNote:       t.LastNote,
+		Undelivered:    p.Undelivered(t),
 		Links:          t.Links,
 		Labels:         t.Labels,
 		Emoji:          TaskEmoji(t.ID, t.Labels),
