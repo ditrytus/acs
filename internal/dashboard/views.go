@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"html"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -87,14 +88,16 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 // Emoji is the project's own
 // [board.Config.Emoji], "" when it declares none.
 type projectView struct {
-	Name           string               `json:"name"`
-	Emoji          string               `json:"emoji,omitempty"`
-	Prefix         string               `json:"prefix"`
-	Root           string               `json:"root"`
-	Started        time.Time            `json:"started"`
-	ProfileChain   []string             `json:"profile_chain,omitempty"`
-	Agents         []agentView          `json:"agents,omitempty"`
-	TaskTypes      []taskTypeView       `json:"task_types,omitempty"`
+	Name         string         `json:"name"`
+	Emoji        string         `json:"emoji,omitempty"`
+	Prefix       string         `json:"prefix"`
+	Root         string         `json:"root"`
+	Started      time.Time      `json:"started"`
+	ProfileChain []string       `json:"profile_chain,omitempty"`
+	Agents       []agentView    `json:"agents,omitempty"`
+	TaskTypes    []taskTypeView `json:"task_types,omitempty"`
+	// CardTypes are the types of items that "Needs you" shows as cards.
+	CardTypes      []string             `json:"card_types,omitempty"`
 	Limits         []board.LimitCount   `json:"limits,omitempty"`
 	Sessions       []projectSessionView `json:"sessions,omitempty"`
 	Version        string               `json:"version"`
@@ -146,6 +149,11 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 	}
 	for _, typ := range p.Profile.TaskTypeNames() {
 		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
+	}
+	for _, typ := range slices.Sorted(maps.Keys(p.Profile.Items)) {
+		if p.Profile.Items[typ].Show.Card {
+			v.CardTypes = append(v.CardTypes, typ)
+		}
 	}
 	sessions, err := p.ProjectSessions(st)
 	if err != nil {
@@ -318,15 +326,15 @@ func validatorWords(vs []profile.Validator) []string {
 // no actor, its body and its history cut (the same shape `acs list` gives
 // without `--full`), plus the facts that view leaves out because they only
 // make sense across the whole board: whether the task waits in an
-// interrupt, how many open assumptions it has, its open question, if it is
+// interrupt, how many open items of each type it has, its open question, if it is
 // in a decision interrupt with no deferred return, and
 // [board.Task.AskSequence].
 type taskListItem struct {
 	board.TaskView
-	ReturnTo         string `json:"return_to,omitempty"`
-	OpenAssumptions  int    `json:"open_assumptions,omitempty"`
-	OpenQuestion     string `json:"open_question,omitempty"`
-	QuestionSequence int    `json:"question_sequence,omitempty"`
+	ReturnTo         string            `json:"return_to,omitempty"`
+	OpenItems        []board.ItemCount `json:"open_items,omitempty"`
+	OpenQuestion     string            `json:"open_question,omitempty"`
+	QuestionSequence int               `json:"question_sequence,omitempty"`
 
 	// Column is the status under which the task stands in the Layers or the
 	// Shelf of its workflow: Status, or ReturnTo for a task that waits in an
@@ -458,17 +466,19 @@ type taskDetailView struct {
 	History         []historyEntryView `json:"history,omitempty"`
 	Notes           []taskNoteView     `json:"notes,omitempty"`
 
-	WithdrawnAssumptions []withdrawnAssumptionView `json:"withdrawn_assumptions,omitempty"`
+	ClosedItems []closedItemView `json:"closed_items,omitempty"`
 }
 
-// A withdrawnAssumptionView is one withdrawn assumption of the task, for the
-// detail.
-type withdrawnAssumptionView struct {
-	Sequence    int    `json:"sequence"`
-	Actor       string `json:"actor"`
-	TextHTML    string `json:"text_html"`
-	WithdrawnBy string `json:"withdrawn_by"`
-	ReasonHTML  string `json:"reason_html"`
+// A closedItemView is one item of the task that was closed with a note, such as
+// a withdrawn assumption, for the detail.
+type closedItemView struct {
+	Sequence   int    `json:"sequence"`
+	Type       string `json:"type"`
+	Actor      string `json:"actor"`
+	TextHTML   string `json:"text_html"`
+	State      string `json:"state"`
+	ClosedBy   string `json:"closed_by"`
+	ReasonHTML string `json:"reason_html"`
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary
@@ -483,10 +493,10 @@ type historyEntryView struct {
 
 // newTaskDetailView wraps v as the response body of a task endpoint, its
 // own free-text fields rendered through l (see [linkify], [renderMarkdown]).
-func newTaskDetailView(v board.TaskView, t *board.Task, l linker) (taskDetailView, error) {
+func newTaskDetailView(p *board.Project, v board.TaskView, t *board.Task, l linker) (taskDetailView, error) {
 	header, rest := humanHeaderAndRest(v.Body)
 	question := t.AskSequence()
-	notes, err := taskNoteViews(t, l)
+	notes, err := taskNoteViews(p, t, l)
 	if err != nil {
 		return taskDetailView{}, err
 	}
@@ -502,14 +512,16 @@ func newTaskDetailView(v board.TaskView, t *board.Task, l linker) (taskDetailVie
 	if header != "" {
 		d.BodyHumanHTML = renderMarkdown(header, l)
 	}
-	for _, a := range t.Assumptions {
-		if a.Withdrawn {
-			d.WithdrawnAssumptions = append(d.WithdrawnAssumptions, withdrawnAssumptionView{
-				Sequence:    a.Seq,
-				Actor:       a.Actor,
-				TextHTML:    renderMarkdown(a.Text, l),
-				WithdrawnBy: a.WithdrawnBy,
-				ReasonHTML:  renderMarkdown(a.Note, l),
+	for _, i := range t.Items {
+		if i.Note != "" {
+			d.ClosedItems = append(d.ClosedItems, closedItemView{
+				Sequence:   i.Seq,
+				Type:       i.Type,
+				Actor:      i.Actor,
+				TextHTML:   renderMarkdown(i.Text(), l),
+				State:      p.ItemState(i),
+				ClosedBy:   i.ClosedBy,
+				ReasonHTML: renderMarkdown(i.Note, l),
 			})
 		}
 	}
@@ -674,7 +686,7 @@ func eventOutput(typ string, decode func(any) error) string {
 // agent type marked watch: true.
 //
 // It notifies on exactly four kinds of event, and nothing else — in
-// particular never a task.assumed event:
+// particular never an item.opened event:
 //
 //   - task.moved, when its own new status is one a human owns: the title
 //     is the task, the text is that status's own needs line.
@@ -741,13 +753,13 @@ func taskLabel(t *board.Task) string {
 // A needsYouView is the response of `GET /api/needs-you`: [board.NeedsYouView]
 // with a rendered "_html" twin beside each field of free text.
 type needsYouView struct {
-	Waiting     []waitingView          `json:"waiting,omitempty"`
-	Unwatched   []board.UnwatchedView  `json:"unwatched,omitempty"`
-	Silent      []board.SilentView     `json:"silent,omitempty"`
-	Needs       []needsTaskView        `json:"needs,omitempty"`
-	Failed      []board.FailedMoveView `json:"failed_moves,omitempty"`
-	Questions   []questionItemView     `json:"questions,omitempty"`
-	Assumptions []assumptionItemView   `json:"assumptions,omitempty"`
+	Waiting   []waitingView          `json:"waiting,omitempty"`
+	Unwatched []board.UnwatchedView  `json:"unwatched,omitempty"`
+	Silent    []board.SilentView     `json:"silent,omitempty"`
+	Needs     []needsTaskView        `json:"needs,omitempty"`
+	Failed    []board.FailedMoveView `json:"failed_moves,omitempty"`
+	Questions []questionItemView     `json:"questions,omitempty"`
+	Items     []cardItemView         `json:"items,omitempty"`
 	// SavedStateOff is [board.NeedsYouView.SavedStateOff].
 	SavedStateOff string `json:"saved_state_off,omitempty"`
 }
@@ -774,10 +786,10 @@ type questionItemView struct {
 	QuestionHTML string `json:"question_html,omitempty"`
 }
 
-// An assumptionItemView is one [board.AssumptionView], with its own text
-// rendered as safe HTML beside its plain text.
-type assumptionItemView struct {
-	board.AssumptionView
+// A cardItemView is one [board.ItemView], with its own text rendered as safe
+// HTML beside its plain text.
+type cardItemView struct {
+	board.ItemView
 	TextHTML string `json:"text_html,omitempty"`
 }
 
@@ -798,8 +810,8 @@ func newNeedsYouView(v board.NeedsYouView, l linker) needsYouView {
 	for _, q := range v.Questions {
 		out.Questions = append(out.Questions, questionItemView{QuestionView: q, QuestionHTML: renderMarkdown(q.Question, l)})
 	}
-	for _, a := range v.Assumptions {
-		out.Assumptions = append(out.Assumptions, assumptionItemView{AssumptionView: a, TextHTML: renderMarkdown(a.Text, l)})
+	for _, i := range v.Items {
+		out.Items = append(out.Items, cardItemView{ItemView: i, TextHTML: renderMarkdown(i.Text, l)})
 	}
 	return out
 }

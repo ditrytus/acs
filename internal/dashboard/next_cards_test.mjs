@@ -6,7 +6,7 @@ import { cardsOf, withHeld } from "./next/cards-state.js";
 import { boxKey } from "./next/drafts.js";
 
 assert.equal(boxKey.question("T-1", 7), "answer:T-1:7");
-assert.equal(boxKey.assumption("T-1", 7), "assume:T-1:7");
+assert.equal(boxKey.item("T-1", 7), "item:T-1:7");
 assert.equal(boxKey.status("T-1", "review"), "decide:T-1:review");
 
 const now = Date.parse("2026-01-02T00:00:00Z");
@@ -15,9 +15,9 @@ const asked = {
     { id: "T-2", sequence: 3, actor: "developer", question_html: "<p>Other task</p>" },
     { id: "T-1", sequence: 9, actor: "developer", question_html: "<p>Which port?</p>" },
   ],
-  assumptions: [
-    { id: "T-1", sequence: 8, actor: "architect", text_html: "<p>No TLS</p>" },
-    { id: "T-1", sequence: 4, actor: "developer", text_html: "<p>Port 8080</p>" },
+  items: [
+    { id: "T-1", sequence: 8, type: "assumption", actor: "architect", text_html: "<p>No TLS</p>" },
+    { id: "T-1", sequence: 4, type: "assumption", actor: "developer", text_html: "<p>Port 8080</p>" },
   ],
 };
 const moves = ["one", "two", "three", "four"].map((name) => ({ name, to: name }));
@@ -29,7 +29,7 @@ const task = {
   category: "active",
   open_question: "Which port?",
   question_sequence: 9,
-  open_assumptions: 2,
+  open_items: [{ type: "assumption", count: 2 }],
   moves,
   sessions: [waiting("reviewer"), waiting("developer"), { agent: "deployer", state: "closed" }],
 };
@@ -39,8 +39,8 @@ const keys = (t, answer = asked) => cardsOf(t, now, answer).map((c) => c.key);
 // waits, by agent.
 assert.deepEqual(keys(task), [
   "answer:T-1:9",
-  "assume:T-1:4",
-  "assume:T-1:8",
+  "item:T-1:4",
+  "item:T-1:8",
   "decide:T-1:review",
   "permission:T-1:developer",
   "permission:T-1:reviewer",
@@ -60,7 +60,7 @@ assert.deepEqual(
 
 // The texts can be older than the list: a question that the task no longer has
 // open gives no card.
-assert.deepEqual(keys({ ...task, question_sequence: 12, owner: "developer", open_assumptions: 0, sessions: [] }), []);
+assert.deepEqual(keys({ ...task, question_sequence: 12, owner: "developer", open_items: undefined, sessions: [] }), []);
 
 // The kind of the status card.
 assert.equal(cardsOf({ ...task, status: "proposed" }, now, asked)[3].need, "proposal");
@@ -73,7 +73,7 @@ assert.deepEqual(keys({ ...quiet, status: "done", owner: "human", category: "don
 
 // The list of tasks says that nothing is open: an older answer of the texts
 // gives no card. Texts that have not arrived give none yet.
-assert.deepEqual(keys({ ...task, open_question: undefined, open_assumptions: 0, owner: "developer", sessions: [] }), []);
+assert.deepEqual(keys({ ...task, open_question: undefined, open_items: undefined, owner: "developer", sessions: [] }), []);
 assert.deepEqual(keys({ ...task, owner: "developer", sessions: [] }, {}), []);
 
 // A card that the board no longer needs keeps its place and says that it is
@@ -84,8 +84,8 @@ assert.deepEqual(
   merged.map((c) => [c.key, Boolean(c.gone)]),
   [
     ["answer:T-1:9", true],
-    ["assume:T-1:4", false],
-    ["assume:T-1:8", false],
+    ["item:T-1:4", false],
+    ["item:T-1:8", false],
   ],
 );
 assert.deepEqual(withHeld([first], []), [first]);

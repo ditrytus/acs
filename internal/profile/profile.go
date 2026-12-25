@@ -143,6 +143,12 @@ type Profile struct {
 	// Limits declares the named limits, by name; see [Limit].
 	Limits map[string]Limit `yaml:"limits"`
 
+	// Items declares the types of items, by name; see [ItemType].
+	Items map[string]*ItemType `yaml:"items"`
+	// Legacy names the type of items that takes the old events of each kind
+	// that the log can hold; the only kind is [LegacyAssumption].
+	Legacy map[string]string `yaml:"legacy"`
+
 	// Settings declares the values that a project must supply in its
 	// acs.yaml: a setting name, and a one-line description of it. See
 	// [SettingNamePattern].
@@ -870,6 +876,7 @@ func (p *Profile) Validate() error {
 		}
 	}
 	errs = append(errs, p.validateLimits()...)
+	errs = append(errs, p.validateItems()...)
 	errs = append(errs, p.validateForbiddenCommands()...)
 	claimed := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(p.Workflows)) {

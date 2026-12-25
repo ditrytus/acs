@@ -136,6 +136,7 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 		adopted:      s.adopted,
 		adoptedAt:    s.adoptedAt,
 		unwatched:    maps.Clone(s.unwatched),
+		legacy:       p.Profile.Legacy,
 	}
 	copied := map[string]bool{}
 	for _, e := range added {
@@ -172,11 +173,11 @@ func (t *Task) clone() *Task {
 	c.events = t.events[:len(t.events):len(t.events)]
 	c.hooks = t.hooks.clone()
 	c.facts = t.facts.clone()
-	if t.Assumptions != nil {
-		c.Assumptions = make([]*Assumption, len(t.Assumptions))
-		for i, a := range t.Assumptions {
-			cp := *a
-			c.Assumptions[i] = &cp
+	if t.Items != nil {
+		c.Items = make([]*Item, len(t.Items))
+		for i, item := range t.Items {
+			cp := *item
+			c.Items[i] = &cp
 		}
 	}
 	if t.Priority != nil {

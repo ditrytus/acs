@@ -35,7 +35,7 @@ Given(
     const id = await developing(world, title);
     await world.project.acsAs('developer', id, 'assume', id, assumption);
     const shown = await world.project.show(id);
-    const sequence = shown.history!.find((e) => e.type === 'task.assumed')!.sequence;
+    const sequence = shown.history!.find((e) => e.type === 'item.opened')!.sequence;
     await world.project.acs('reject', id, String(sequence), note);
   },
 );

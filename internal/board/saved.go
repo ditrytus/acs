@@ -42,6 +42,9 @@ type SavedHeader struct {
 	Version string
 	// Cover is the part of the log that the state is the fold of.
 	Cover eventlog.Cover
+	// Legacy is the legacy map of the profile that the fold read old events
+	// with.
+	Legacy map[string]string
 }
 
 // EncodeState returns the saved form of s: a header, the state with no raw
@@ -121,6 +124,7 @@ func (p *Project) RestoreState(s *State, tail []eventlog.Event) (*State, error) 
 // from and the profile step of each task. [Project.RestoreState] does this
 // first; a transaction does it before it takes the lock of the log.
 func (p *Project) settleSaved(s *State) error {
+	s.legacy = p.Profile.Legacy
 	if s.src != nil {
 		s.src.log = p.Log
 	}
@@ -172,7 +176,7 @@ type savedTask struct {
 	Links, Labels               map[string]string
 	Approvals                   []savedApproval
 	Sessions                    []savedSession
-	Assumptions                 []Assumption
+	Items                       []Item
 	Hooks                       savedHooks
 	Facts                       savedFacts
 }
@@ -310,8 +314,8 @@ func mirrorTask(t *Task) savedTask {
 		s.SpawnStatus = ""
 		m.Sessions = append(m.Sessions, savedSession{Session: s, RecordedSpawnStatus: recorded, ActionAt: at})
 	}
-	for _, a := range t.Assumptions {
-		m.Assumptions = append(m.Assumptions, *a)
+	for _, i := range t.Items {
+		m.Items = append(m.Items, *i)
 	}
 	return m
 }
@@ -434,8 +438,8 @@ func (m savedTask) task() *Task {
 		s.SpawnStatus, s.recordedSpawnStatus, s.actionAt = ms.RecordedSpawnStatus, ms.RecordedSpawnStatus, ms.ActionAt
 		t.Sessions = append(t.Sessions, s)
 	}
-	for _, a := range m.Assumptions {
-		t.Assumptions = append(t.Assumptions, &a)
+	for _, i := range m.Items {
+		t.Items = append(t.Items, &i)
 	}
 	return t
 }

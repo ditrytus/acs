@@ -25,7 +25,7 @@ func TestNewNeedsYouViewRendersEveryField(t *testing.T) {
 		Questions: []board.QuestionView{
 			{ID: "T-3", Actor: "human", Question: "see " + url},
 		},
-		Assumptions: []board.AssumptionView{
+		Items: []board.ItemView{
 			{ID: "T-4", Sequence: 1, Actor: "human", Text: "see " + url},
 		},
 	}
@@ -37,7 +37,7 @@ func TestNewNeedsYouViewRendersEveryField(t *testing.T) {
 		{"needs line", out.Needs[0].NeedsHTML},
 		{"excerpt", out.Needs[0].ExcerptHTML},
 		{"question", out.Questions[0].QuestionHTML},
-		{"assumption text", out.Assumptions[0].TextHTML},
+		{"assumption text", out.Items[0].TextHTML},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

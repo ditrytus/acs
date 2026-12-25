@@ -8,6 +8,7 @@ export const WORDS = {
   answer: "Answering…",
   ack: "Acknowledging…",
   object: "Rejecting…",
+  close: "Closing…",
   open: "Opening…",
 };
 

@@ -10,11 +10,11 @@ const KEY = "acs.next.drafts";
 export const draftKey = (task, move) => (move ? `move:${task}:${move}` : `note:${task}`);
 
 // boxKey names the text of the box of one card of a task: an answer by the
-// sequence of its question, an objection by the sequence of its assumption, and
+// sequence of its question, a note on an item by the sequence of the item, and
 // a note for a move by the status.
 export const boxKey = {
   question: (task, sequence) => `answer:${task}:${sequence}`,
-  assumption: (task, sequence) => `assume:${task}:${sequence}`,
+  item: (task, sequence) => `item:${task}:${sequence}`,
   status: (task, status) => `decide:${task}:${status}`,
 };
 

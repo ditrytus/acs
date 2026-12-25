@@ -109,21 +109,21 @@ func TestHandleAnswerAcceptsTheOpenQuestion(t *testing.T) {
 	}
 }
 
-func TestHandleAckClearsOpenAssumptions(t *testing.T) {
-	s, id := newFixtureServer(t)
+func TestHandleCloseItemClearsTheOpenItem(t *testing.T) {
+	s, _ := newFixtureServer(t)
 	_, before := get(t, s, "/api/tasks")
-	if !strings.Contains(before, `"open_assumptions"`) {
+	if !strings.Contains(before, `"open_items"`) {
 		t.Fatalf("fixture setup: expected an open assumption before ack: %s", before)
 	}
 
-	status, body := post(t, s, "/api/tasks/"+id+"/ack", `{}`)
+	status, body := post(t, s, firstItemClose(t, s), `{"outcome":"acknowledge"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
 
 	_, after := get(t, s, "/api/tasks")
-	if strings.Contains(after, `"open_assumptions"`) {
-		t.Errorf("after ack, no task should still report open_assumptions: %s", after)
+	if strings.Contains(after, `"open_items"`) {
+		t.Errorf("after ack, no task should still report open_items: %s", after)
 	}
 }
 
@@ -158,14 +158,6 @@ func TestHandlePriorityEmptyBodyClearsIt(t *testing.T) {
 	}
 }
 
-func TestHandleAckEmptyBodyAcknowledgesEveryOpenAssumption(t *testing.T) {
-	s, id := newFixtureServer(t)
-	status, body := post(t, s, "/api/tasks/"+id+"/ack", ``)
-	if status != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", status, body)
-	}
-}
-
 func TestWriteEndpointGuardedEndToEnd(t *testing.T) {
 	s, id := newFixtureServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/tasks/"+id+"/note", strings.NewReader(`text=hi`))
@@ -177,40 +169,35 @@ func TestWriteEndpointGuardedEndToEnd(t *testing.T) {
 	}
 }
 
-func TestHandleRejectClosesTheAssumptionWithANote(t *testing.T) {
-	s, id := newFixtureServer(t)
+func TestHandleCloseItemWithARequiredNote(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	path := firstItemClose(t, s)
 
-	status, body := post(t, s, "/api/tasks/"+id+"/reject", `{"sequence":1,"note":""}`)
+	status, body := post(t, s, path, `{"outcome":"reject","note":""}`)
 	if status != http.StatusConflict {
 		t.Errorf("an empty note: status = %d, body = %s, want 409", status, body)
 	}
-	_, open := get(t, s, "/api/tasks")
-	if !strings.Contains(open, `"open_assumptions"`) {
-		t.Fatalf("fixture setup: expected an open assumption: %s", open)
-	}
-	_, needs := get(t, s, "/api/needs-you")
-	var seq int
-	var v struct {
-		Assumptions []struct {
-			ID       string `json:"id"`
-			Sequence int    `json:"sequence"`
-		} `json:"assumptions"`
-	}
-	if err := json.Unmarshal([]byte(needs), &v); err != nil || len(v.Assumptions) == 0 {
-		t.Fatalf("needs-you = %s, err = %v", needs, err)
-	}
-	seq = v.Assumptions[0].Sequence
-
-	status, body = post(t, s, "/api/tasks/"+v.Assumptions[0].ID+"/reject", fmt.Sprintf(`{"sequence":%d,"note":"no: use B"}`, seq))
+	status, body = post(t, s, path, `{"outcome":"reject","note":"no: use B"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
-	_, after := get(t, s, "/api/needs-you")
-	if strings.Contains(after, `"assumptions"`) {
-		t.Errorf("after a rejection, Needs you must hold no assumption: %s", after)
+	if _, after := get(t, s, "/api/needs-you"); strings.Contains(after, `"items"`) {
+		t.Errorf("after a rejection, Needs you must hold no item: %s", after)
 	}
-	_, ev := get(t, s, "/api/events")
-	if !strings.Contains(ev, "rejected assumption #") || !strings.Contains(ev, "no: use B") {
-		t.Errorf("events = %s, want the rejection with its note", ev)
+}
+
+// firstItemClose returns the path that closes the first item of Needs you.
+func firstItemClose(t *testing.T, s *Server) string {
+	t.Helper()
+	_, needs := get(t, s, "/api/needs-you")
+	var v struct {
+		Items []struct {
+			ID       string `json:"id"`
+			Sequence int    `json:"sequence"`
+		} `json:"items"`
 	}
+	if err := json.Unmarshal([]byte(needs), &v); err != nil || len(v.Items) == 0 {
+		t.Fatalf("needs-you = %s, err = %v", needs, err)
+	}
+	return fmt.Sprintf("/api/tasks/%s/items/%d/close", v.Items[0].ID, v.Items[0].Sequence)
 }

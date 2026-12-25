@@ -8,6 +8,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 func detailOf(t *testing.T, s *Server, id string) (d struct {
@@ -109,7 +110,7 @@ func TestTaskDetailNotes(t *testing.T) {
 	for typ, want := range map[string]string{
 		"task.created": "created Add the &#34;quote&#34; parser, and comma handling",
 		"task.noted":   "noted: - one - two",
-		"task.assumed": "assumed: Port 9000",
+		"item.opened":  "opened assumption: Port 9000",
 	} {
 		if lines[typ] != want {
 			t.Errorf("the line of %s = %q, want %q", typ, lines[typ], want)
@@ -217,6 +218,8 @@ func TestTaskNoteViews(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p, _, id := fixture(t)
+			// The log of a case can hold the events of an earlier version.
+			p.Profile.Legacy = map[string]string{profile.LegacyAssumption: "assumption"}
 			s := newTestServer(t, p)
 			before := len(detailOf(t, s, id).Notes)
 			if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {

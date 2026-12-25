@@ -270,6 +270,10 @@ The dashboard's button that shows the window of a session (see [Jump to a window
 | `only a human can withdraw assumption #N; you are ACTOR` | The human recorded the assumption. | Ask the human. |
 | `assumption #N of TASK is not open: it was STATE` | `acs withdraw` named an assumption that is acknowledged, rejected or withdrawn. | Nothing to withdraw. |
 | `TASK has no assumption #N` | `acs withdraw` named a sequence that is not an assumption of the task. | Check `acs show ID` for the sequence numbers. |
+| `the log holds old assumption events, and the profile names no type of items for them` | An earlier version wrote assumptions to the log, and the profile has no [`legacy:`](profile-reference.md#legacy) map for them. | Add `legacy: {assumption: assumption}` to the profile. |
+| `the profile has no type of items "TYPE"` | `acs item open` or `acs item help` named a type that the profile does not declare. | Run `acs item help` for the types. |
+| `TASK has no item #N` | `acs item close` named an item that the task does not have. | Run `acs item list ID`. |
+| `only WHO can OUTCOME TYPE #N; you are ACTOR` | The outcome's `restrict` does not name the caller. | Leave it to an actor that it names. |
 
 ## Checkpoints and restore
 

@@ -3,7 +3,7 @@
 //
 // Filters are an object by facet. A filter is a list of the values to keep, or
 // { not: [...] }: every value but these. A facet with no filter keeps all.
-import { NEED_KINDS, needsOf } from "./needs.js";
+import { needKinds, needsOf } from "./needs.js";
 import { MARKS, sessionKinds } from "./row.js";
 
 const NONE = "—";
@@ -44,7 +44,7 @@ const BEFORE_LABELS = [
       const needs = needsOf(t, now).map((n) => n.kind);
       return needs.length ? needs : ["nothing"];
     },
-    order: [...NEED_KINDS, "nothing"],
+    order: ({ cardTypes }) => [...needKinds(cardTypes), "nothing"],
   },
   { facet: "stage", name: "Stage", get: (t) => [t.category], order: Object.keys(STAGES), labels: STAGES },
   { facet: "status", name: "Status", get: (t) => [t.status], all: ({ places }) => [...places.keys()] },
@@ -149,9 +149,13 @@ export function columnView(tasks, filters, config, now) {
     const hiddenBy = facets.filter((f) => !passes(values.get(f.facet), filters[f.facet])).map((f) => f.facet);
     return { task, values, hiddenBy };
   });
-  const defined = { ...config, open, places: statusPlaces(config.workflows) };
+  // A type that a task has an item of counts also before the project is read.
+  const held = tasks.flatMap((t) => (t.open_items || []).map((i) => i.type));
+  const cardTypes = [...new Set([...(config.cardTypes || []), ...held])].sort();
+  const defined = { ...config, cardTypes, open, places: statusPlaces(config.workflows) };
 
-  const blocks = facets.map(({ facet, name, order, labels, all, compare, fromAllOnly, listed = true }) => {
+  const blocks = facets.map(({ facet, name, order: fixed, labels, all, compare, fromAllOnly, listed = true }) => {
+    const order = typeof fixed === "function" ? fixed(defined) : fixed;
     const filter = filters[facet];
     const counts = new Map();
     for (const { values, hiddenBy } of read) {

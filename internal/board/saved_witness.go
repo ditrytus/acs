@@ -81,7 +81,7 @@ func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed
 		return false, nil
 	}
 	saved, h, err := DecodeState(data, version.Version)
-	if err != nil || !s.HoldsEvents() || h.Cover.Count > s.EventCount() {
+	if err != nil || !p.sameLegacy(h) || !s.HoldsEvents() || h.Cover.Count > s.EventCount() {
 		return false, nil
 	}
 	held, err := p.Log.HoldsCover(h.Cover)

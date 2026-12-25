@@ -280,7 +280,7 @@ func mergeNode(parent, child *yaml.Node) *yaml.Node {
 // documentSections lists the profile's top-level maps whose entries
 // [recordOrigin] and [annotateOrigin] track one by one: a top-level entry,
 // in the vocabulary of `acs profile show --origin`.
-var documentSections = []string{"agents", "resources", "task_types", "triggers", "actions", "settings", "limits", "forbidden_commands"}
+var documentSections = []string{"agents", "resources", "task_types", "triggers", "actions", "settings", "limits", "forbidden_commands", "items", "legacy"}
 
 // topLevelScalars lists the profile's top-level scalar fields that
 // [recordOrigin] and [annotateOrigin] track as one entry each. "project",

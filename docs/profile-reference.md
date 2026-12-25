@@ -46,6 +46,8 @@ that accept one:
 | `settings` | map of name to string | The values that a project must supply in its own `acs.yaml`: a setting name, and one line that says what the value is. See [Settings](#settings). |
 | `workflows` | map of name to [Workflow](#workflows) | The workflows this profile declares. |
 | `limits` | map of name to [Limit](#limits) | The most tasks that can be in a named set of statuses at one time. |
+| `items` | map of name to [Item type](#items) | The types of items, the things that are open on a task until an outcome closes them. |
+| `legacy` | map of kind to the name of an item type | Which type takes the old events of each kind that the log can hold. See [Legacy](#legacy). |
 | `forbidden_commands` | map of name to [Forbidden command](#forbidden-commands) | The shell commands that acs refuses before a session of an agent runs them. |
 
 ## Tracker
@@ -183,6 +185,74 @@ A status can be in more than one limit. The profile is refused when:
 A profile that extends another merges
 `limits` by name, as it merges `agents`: see [Profile
 inheritance](#profile-inheritance).
+
+## Items
+
+An [item](concepts.md#items) is open on one task until an outcome closes it.
+`items:` declares the types of items. The maps of `items:` are merged over the
+[parent profile](#profile-inheritance) key by key; `null` removes a type or an
+outcome. The built-in root declares the type `assumption`.
+
+```yaml
+items:
+  remark:
+    description: A remark on the task.
+    args:
+      text: {kind: text, required: true, help: "What you noticed."}
+    open: {restrict: any, when: You see something that the human must know.}
+    response: none
+    show: {card: true}
+    outcomes:
+      seen: {restrict: human, done: seen}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `description` | string | What an item of the type means for its task. `acs item help` prints it. |
+| `args` | map of name to argument | What the opener gives. An argument has `kind` (`text` is the only kind), `required` and `help`. |
+| `open` | map | Who opens an item: `restrict` (required), and `when` and `roles` (a sentence for one agent type), which say when to open one. |
+| `response` | `none` or `text` | Whether a close gives an answer as text. Default: `none`. With `text`, the card has a box for the answer. |
+| `outcomes` | map of name to outcome, at least one | The ways an item closes, see below. |
+| `show` | map | `card: true` draws a card in "Needs you" while the item is open and the human can close it. |
+
+An outcome has `restrict` (required), `note: required` when the close needs a
+note, `when` and `roles` as for `open`, and `done`, the word for an item that
+this outcome closed (default: the name of the outcome).
+
+`restrict` is one name or a list. A name is an agent type, `human`, `any`,
+`opener` (the agent type that opened the item, from a session on its task or
+for the project; only for an outcome), `owner` (the owner of the task's
+status) or `project` (an agent type of the scope `project`, from a session of
+the project).
+
+A card offers the outcomes that the human can choose and that are not for the
+opener, such as a withdrawal. When there is exactly one such outcome that needs
+a note beside others that do not, the card names it "Object with this text".
+
+The type of an item and its arguments are on the item. Its outcomes and how it
+is drawn are read from the profile each time, so a changed type applies to the
+open items at once.
+
+`acs assume`, `ack`, `reject` and `withdraw` open and close items of the type
+`assumption`.
+
+## Legacy
+
+An earlier version of acs wrote the assumptions to the log as `task.assumed`,
+`task.assumption-acked`, `-rejected` and `-withdrawn`. acs does not convert
+the log: it reads these events as item events. `legacy:` says which type takes
+them:
+
+```yaml
+legacy:
+  assumption: assumption
+```
+
+The kind `assumption` is the only kind. A project whose log holds old
+assumption events and whose profile has no `legacy: {assumption: ...}` is
+refused by every command that reads the state, `acs check` included. The type
+that the map names must have the outcomes `acknowledge`, `reject` and
+`withdraw`.
 
 ## Forbidden commands
 

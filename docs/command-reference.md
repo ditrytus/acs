@@ -798,7 +798,8 @@ A text that is only `-` is refused: to read standard input, write
 a file that exists is refused too: to record the file's content, write
 `--file PATH`.
 
-Records a default the caller took instead of asking. Does not make an
+Records a default the caller took instead of asking: it opens an
+[item](concepts.md#items) of the type `assumption`. Does not make an
 approval stale. See [Assumptions](concepts.md#assumptions).
 
 ```
@@ -812,7 +813,8 @@ acs ack ID [SEQ...]
 ```
 
 Human only. Acknowledges the assumptions named by `SEQ`, or every open
-assumption on the task with no `SEQ`.
+assumption on the task with no `SEQ`: it closes each with the outcome
+`acknowledge`.
 
 ```
 $ acs ack DEMO-1
@@ -834,7 +836,8 @@ A text that is only `-` is refused: to read standard input, write
 `--file -`.
 
 Human only. Rejects the open assumption `SEQ` of a task, with a note that
-says why. The note is required. The assumption closes, and `acs show`
+says why. The note is required. The assumption closes with the outcome
+`reject`, and `acs show`
 prints the note under it. The task can be in any status, `done` included.
 The command moves nothing. It is a waking event for the coordinator.
 
@@ -859,13 +862,46 @@ A text that is only `-` is refused: to read standard input, write
 Records that the open assumption `SEQ` of a task no longer holds, with
 `NOTE`, which is required, as the reason. The human can withdraw it. So can
 the agent type that recorded it, from a session on that task or for the
-project; the task of a session is its `ACS_TASK`. The assumption closes,
-and `acs show` marks it `(withdrawn)` and prints the reason under it. The
+project; the task of a session is its `ACS_TASK`. The assumption closes with
+the outcome `withdraw`, and `acs show` marks it `(withdrawn)` and prints the reason under it. The
 command moves nothing and wakes nobody.
 
 ```
 $ acs withdraw DEMO-1 12 "the plan changed"
 DEMO-1: assumption #12 withdrawn by architect
+```
+
+## `acs item`
+
+```
+acs item open ID TYPE [--arg NAME=VALUE] [--file F] [TEXT]
+acs item close ID ITEM OUTCOME [--file F] [NOTE]
+acs item list [ID]
+acs item help [TYPE]
+```
+
+Opens, closes and lists the [items](concepts.md#items) of a task, and shows
+the types of items of the profile.
+
+- `open` opens an item of the type `TYPE` on the task `ID` and prints its ID.
+  `TEXT`, or `--file F`, is the argument `text`. `--arg NAME=VALUE` gives any
+  argument of the type, and can be repeated. The type's `open.restrict` says
+  who can open it.
+- `close` closes the open item `ITEM` with `OUTCOME`. The outcome's
+  `restrict` says who can choose it. An outcome with `note: required` needs
+  `NOTE`. The first close of an item wins.
+- `list` prints a line for each open item of the task `ID`, or of every task.
+- `help` prints each type, or `TYPE`: what an item of it means, who opens it
+  and when, its arguments, and its outcomes.
+
+An open item whose type is no longer in the profile holds nothing, and only a
+human can close it, with any outcome.
+
+```
+$ acs item open DEMO-1 remark "the port is fixed"
+DEMO-1: item #12 (remark) opened by developer
+$ acs item close DEMO-1 12 seen
+DEMO-1: item #12 closed with seen by human
 ```
 
 ## `acs link`
@@ -1232,7 +1268,9 @@ acs check --event SEQ
 ```
 
 With no argument, validates the current project: its profile, and its
-log against it. `acs check FILE` validates a profile file alone, with no
+log against it. It refuses a profile whose log holds old events that
+[`legacy:`](profile-reference.md#legacy) does not name, and it warns about
+each open item whose type the profile no longer declares. `acs check FILE` validates a profile file alone, with no
 project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.

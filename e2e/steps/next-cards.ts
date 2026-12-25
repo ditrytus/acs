@@ -169,15 +169,15 @@ Then("the task's history has no {word}", async ({ world }, event: string) => {
 });
 
 Then("the task's history says that the human acknowledged the assumption", async ({ world }) => {
-  await expectHistory(world, 'human acked the assumptions');
+  await expectHistory(world, `human closed item #${await sequenceOf(world, world.current, 'opened assumption on')} on **${world.current}** with acknowledge`);
 });
 
 Then("the task's history says that the human rejected the assumption with the note {string}", async ({ world }, note: string) => {
-  await expectHistory(world, `human rejected assumption #${await sequenceOf(world, world.current, 'assumed on')} on **${world.current}**: ${note}`);
+  await expectHistory(world, `human closed item #${await sequenceOf(world, world.current, 'opened assumption on')} on **${world.current}** with reject: ${note}`);
 });
 
 Then("the task's history says that the human rejected {string} with the note {string}", async ({ world }, assumption: string, note: string) => {
-  await expectHistory(world, `human rejected assumption #${await sequenceOf(world, world.current, assumption)} on **${world.current}**: ${note}`);
+  await expectHistory(world, `human closed item #${await sequenceOf(world, world.current, assumption)} on **${world.current}** with reject: ${note}`);
 });
 
 Then('the detail still has the card of {string}', async ({ world }, assumption: string) => {

@@ -114,6 +114,7 @@ export function created(id: string, title: string) {
 }
 
 Given('a board whose log an earlier version of acs wrote', async ({ world }) => {
+  await world.project.addToProfile('legacy:\n  assumption: assumption\n');
   await appendEvents(world, [
     created('E-1', 'an old task'),
     created('E-2', 'a second old task'),

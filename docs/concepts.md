@@ -287,11 +287,28 @@ An edit that changes the title, the body or the blockers is a content
 event, so it makes an earlier approval stale the same way a note does.
 A priority change alone, a link, and an assumption do not.
 
+## Items
+
+An item is one thing that is open on a task until an outcome closes it. The
+[profile declares the types of items](profile-reference.md#items): who opens
+an item of a type, which outcomes close it, and who chooses each. The log
+holds two events, `item.opened` and `item.closed`, and the ID of an item is
+the sequence number of the event that opened it. The engine knows nothing
+about a type beyond what the profile says. `acs item` opens, closes and lists
+items; see the [command reference](command-reference.md#acs-item).
+
+"Needs you" shows a card for each open item whose type says `show: {card:
+true}` and that the human can close. An open item of a type that the profile
+no longer declares holds nothing and waits for nothing; only a human can close
+it, and `acs check` lists it.
+
 ## Assumptions
 
-"Every question carries a default." `acs assume ID TEXT` records that an
-actor met a question with a safe default, took it, and wrote why, instead
-of stopping to ask. Any actor that can note a task can assume on it.
+An assumption is an item, of the type `assumption` that the built-in root
+profile declares. "Every question carries a default." `acs assume ID TEXT`
+records that an actor met a question with a safe default, took it, and wrote
+why, instead of stopping to ask. Any actor that can note a task can assume on
+it.
 `acs ack ID [SEQ...]` records that a human reviewed an assumption; with
 no `SEQ`, it acknowledges every open one on the task. The board lists
 every open assumption, across every task, in its "Needs you" section,
@@ -450,6 +467,8 @@ and `acs.event.seq`:
 | Event | Other attributes |
 |---|---|
 | `task.noted` | `acs.note` |
+| `item.opened` | `acs.item.type`, `acs.item.text` |
+| `item.closed` | `acs.item` (the ID of the item), `acs.item.outcome`, `acs.note` |
 | `task.assumed` | `acs.assumption` (the text) |
 | `task.assumption-acked` | `acs.assumption` (the sequence numbers) |
 | `task.assumption-rejected` | `acs.assumption` (the sequence number), `acs.note` |

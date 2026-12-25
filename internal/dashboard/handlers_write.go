@@ -3,8 +3,10 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/profile"
@@ -92,44 +94,28 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	s.respondTask(w, id)
 }
 
-// An ackRequest is the body of `POST /api/tasks/{id}/ack`. An empty or
-// missing Sequences acknowledges every open assumption, the same as `acs
-// ack ID` with no sequence number.
-type ackRequest struct {
-	Sequences []int `json:"sequences"`
+// A closeItemRequest is the body of `POST
+// /api/tasks/{id}/items/{item}/close`.
+type closeItemRequest struct {
+	Outcome string `json:"outcome"`
+	Note    string `json:"note"`
 }
 
-// handleAck serves `POST /api/tasks/{id}/ack`.
-func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
+// handleCloseItem serves `POST /api/tasks/{id}/items/{item}/close`: the human
+// chooses an outcome of an open item.
+func (s *Server) handleCloseItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var in ackRequest
+	item, err := strconv.Atoi(r.PathValue("item"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("%q is not the id of an item", r.PathValue("item")))
+		return
+	}
+	var in closeItemRequest
 	if err := decodeBody(r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.hub.project().AckTask(human, id, in.Sequences); err != nil {
-		writeError(w, http.StatusConflict, err)
-		return
-	}
-	s.afterWrite(false)
-	s.respondTask(w, id)
-}
-
-// A rejectRequest is the body of `POST /api/tasks/{id}/reject`.
-type rejectRequest struct {
-	Sequence int    `json:"sequence"`
-	Note     string `json:"note"`
-}
-
-// handleReject serves `POST /api/tasks/{id}/reject`.
-func (s *Server) handleReject(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	var in rejectRequest
-	if err := decodeBody(r, &in); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if err := s.hub.project().RejectAssumption(human, id, in.Sequence, in.Note); err != nil {
+	if err := s.hub.project().CloseItem(human, "", id, item, in.Outcome, in.Note); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}

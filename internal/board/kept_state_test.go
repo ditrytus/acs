@@ -92,7 +92,7 @@ func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
 		t.Helper()
 		s, err := p.State()
 		must(err)
-		return s.Tasks["T-1"].OpenAssumptions()[0].Seq
+		return s.Tasks["T-1"].OpenItems()[0].Seq
 	}
 
 	_, err := p.CreateTask(human, NewTask{Title: "work <&>", Type: "feature", Labels: map[string]string{"a": "b"}})

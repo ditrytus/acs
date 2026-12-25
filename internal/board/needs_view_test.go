@@ -72,10 +72,10 @@ func TestNeedsYouViewMatchesTheMarkdown(t *testing.T) {
 		t.Error("the question text is not in the markdown")
 	}
 
-	if len(v.Assumptions) != 1 || v.Assumptions[0].ID != rev.ID {
-		t.Errorf("Assumptions = %+v, want one open assumption on %s", v.Assumptions, rev.ID)
+	if len(v.Items) != 1 || v.Items[0].ID != rev.ID {
+		t.Errorf("Items = %+v, want one open assumption on %s", v.Items, rev.ID)
 	}
-	if !strings.Contains(md, v.Assumptions[0].Text) {
+	if !strings.Contains(md, v.Items[0].Text) {
 		t.Error("the assumption text is not in the markdown")
 	}
 }

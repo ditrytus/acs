@@ -143,7 +143,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 	return taskListItem{
 		TaskView:         v,
 		ReturnTo:         t.ReturnTo,
-		OpenAssumptions:  len(t.OpenAssumptions()),
+		OpenItems:        p.CardCounts(t),
 		OpenQuestion:     openQ,
 		QuestionSequence: question,
 		Column:           taskColumn(v.Status, t.ReturnTo),
@@ -351,7 +351,7 @@ func (s *Server) taskDetail(st *board.State, t *board.Task) (taskDetailView, err
 	if err != nil {
 		return taskDetailView{}, err
 	}
-	d, err := newTaskDetailView(v, t, newLinker(s.hub.project(), st))
+	d, err := newTaskDetailView(s.hub.project(), v, t, newLinker(s.hub.project(), st))
 	if err != nil {
 		return taskDetailView{}, err
 	}

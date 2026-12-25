@@ -3,8 +3,6 @@ package main
 import (
 	"slices"
 	"testing"
-
-	"github.com/ditrytus/acs/internal/board"
 )
 
 func TestParseSeqs(t *testing.T) {
@@ -17,14 +15,10 @@ func TestParseSeqs(t *testing.T) {
 	}
 }
 
-func TestAssumptionState(t *testing.T) {
-	if got := assumptionState(nil); got != "open" {
-		t.Errorf("assumptionState(nil) = %q, want open", got)
-	}
-	if got := assumptionState(&board.Assumption{}); got != "open" {
-		t.Errorf("assumptionState(unacked) = %q, want open", got)
-	}
-	if got := assumptionState(&board.Assumption{Acked: true}); got != "acked" {
-		t.Errorf("assumptionState(acked) = %q, want acked", got)
+func TestStateWord(t *testing.T) {
+	for state, want := range map[string]string{"open": "open", "acknowledged": "acked", "rejected": "rejected"} {
+		if got := stateWord(state); got != want {
+			t.Errorf("stateWord(%q) = %q, want %q", state, got, want)
+		}
 	}
 }

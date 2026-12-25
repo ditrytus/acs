@@ -61,7 +61,7 @@ func TestACommandAppendsTheSameEventAndRendersTheSameBoardWithTheSavedStatePrese
 	for _, c := range commands {
 		t.Run(c.name, func(t *testing.T) {
 			base := savedReadsProject(t)
-			assumption := fmt.Sprint(stateOf(t, base).Tasks["T-1"].OpenAssumptions()[0].Seq)
+			assumption := fmt.Sprint(stateOf(t, base).Tasks["T-1"].OpenItems()[0].Seq)
 			prompt := os.Getenv("ACS_PROMPT_FILE")
 			var wrote, boards []string
 			for _, mode := range []string{"present", "absent", "behind"} {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // scenarioLog writes events of many types to p: tasks created, moved, noted,
@@ -43,11 +44,23 @@ func scenarioLog(t *testing.T, p *Project) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := s.Tasks[first.ID].OpenAssumptions()
+	open := s.Tasks[first.ID].OpenItems()
 	if err := p.AckTask(human, first.ID, []int{open[0].Seq}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.WithdrawAssumption(human, "", first.ID, open[1].Seq, "no longer holds"); err != nil {
+		t.Fatal(err)
+	}
+	// The same closes as a log of an earlier version holds them.
+	if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
+		acked, err := eventlog.New(TypeTaskAssumptionAcked, first.ID, TaskAssumptionAcked{Sequences: []int{open[0].Seq}})
+		if err != nil {
+			return nil, err
+		}
+		withdrawn, err := eventlog.New(TypeTaskAssumptionWithdrawn, first.ID, TaskAssumptionWithdrawn{Sequence: open[1].Seq, Note: "gone"})
+		acked.Actor, withdrawn.Actor = human.Name, human.Name
+		return []eventlog.Event{acked, withdrawn}, err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// Hook events of a session on a task and of a session with no task, each
@@ -70,7 +83,7 @@ func scenarioLog(t *testing.T, p *Project) {
 func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	t.Parallel()
 	want := map[reflect.Type]int{
-		reflect.TypeOf(State{}):    9,
+		reflect.TypeOf(State{}):    10,
 		reflect.TypeOf(hookFold{}): 3,
 		reflect.TypeOf(Task{}):     39,
 	}
@@ -81,10 +94,15 @@ func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	}
 }
 
+// legacyAssumptions is the legacy map of a test profile whose log holds old
+// assumption events.
+var legacyAssumptions = map[string]string{profile.LegacyAssumption: assumptionType}
+
 func followProject(t *testing.T) *Project {
 	t.Helper()
 	p := personal(t)
 	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.Profile.Legacy = legacyAssumptions
 	return p
 }
 

@@ -240,6 +240,14 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var n board.TaskNoted
 		_ = e.DecodeData(&n)
 		t.stayEvent(e, attribute.String("acs.note", n.Text))
+	case board.TypeItemOpened:
+		var d board.ItemOpened
+		_ = e.DecodeData(&d)
+		t.stayEvent(e, attribute.String("acs.item.type", d.Type), attribute.String("acs.item.text", board.EventBlock(e)))
+	case board.TypeItemClosed:
+		var d board.ItemClosed
+		_ = e.DecodeData(&d)
+		t.stayEvent(e, attribute.Int("acs.item", d.Item), attribute.String("acs.item.outcome", d.Outcome), attribute.String("acs.note", d.Note))
 	case board.TypeTaskAssumed:
 		var a board.TaskAssumed
 		_ = e.DecodeData(&a)

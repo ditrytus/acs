@@ -27,6 +27,8 @@ const (
 	TypeTaskAssumptionAcked     = "task.assumption-acked"
 	TypeTaskAssumptionRejected  = "task.assumption-rejected"
 	TypeTaskAssumptionWithdrawn = "task.assumption-withdrawn"
+	TypeItemOpened              = "item.opened"
+	TypeItemClosed              = "item.closed"
 	TypeApprovalGiven           = "approval.given"
 	TypeCheckRan                = "check.ran"
 	TypeActionRan               = "action.ran"
@@ -190,9 +192,8 @@ type TaskEdited struct {
 	Override  bool               `json:"override,omitempty"`
 }
 
-// TaskAssumed is the data of a task.assumed event: an actor met a question
-// with a safe default, took it, and recorded what it took and why, instead
-// of stopping to ask.
+// TaskAssumed is the data of a task.assumed event, which a log of an earlier
+// version holds: an actor took a safe default and recorded it.
 type TaskAssumed struct {
 	Text string `json:"text"`
 }
@@ -772,14 +773,14 @@ type Task struct {
 	WaitingWords   string
 	WaitingSession string
 
-	Workdir     string            // the task's git worktree, from the worktree.create action
-	Branch      string            // the task's git branch, from the branch.create action
-	BranchFrom  string            // the branch that Branch started from, from the branch.create action
-	Links       map[string]string // outside references of the task, by kind, from acs link
-	Labels      map[string]string // the task's labels, name to value, from acs create/edit --label
-	Approvals   map[string]*taskApproval
-	Sessions    []Session // the task's spawned sessions, folded from session.spawned and session.closed
-	Assumptions []*Assumption
+	Workdir    string            // the task's git worktree, from the worktree.create action
+	Branch     string            // the task's git branch, from the branch.create action
+	BranchFrom string            // the branch that Branch started from, from the branch.create action
+	Links      map[string]string // outside references of the task, by kind, from acs link
+	Labels     map[string]string // the task's labels, name to value, from acs create/edit --label
+	Approvals  map[string]*taskApproval
+	Sessions   []Session // the task's spawned sessions, folded from session.spawned and session.closed
+	Items      []*Item   // the items of the task, open and closed, in the order they were opened
 
 	// events are the raw events of the task; [Task.Events] is the way to
 	// read them. src gives the ones that a saved state did not hold.
@@ -793,78 +794,6 @@ type Task struct {
 	// sessions, the stale mark, the open question and the last note need no raw
 	// event.
 	facts eventFacts
-}
-
-// An Assumption is one default that an actor took on a task instead of
-// asking, from a task.assumed event. Acked is true once a human has
-// acknowledged it with a task.assumption-acked event that names its Seq.
-// Rejected is true once a human has refused it with a
-// task.assumption-rejected event. Withdrawn is true once a
-// task.assumption-withdrawn event closed it, and WithdrawnBy is the actor of
-// that event. Note is the reason of a rejection or of a withdrawal.
-type Assumption struct {
-	Seq         int
-	Actor       string
-	Text        string
-	Acked       bool
-	Rejected    bool
-	Withdrawn   bool
-	WithdrawnBy string
-	Note        string
-}
-
-// The states of an [Assumption], as [Assumption.State] gives them.
-const (
-	AssumptionOpen      = "open"
-	AssumptionAcked     = "acknowledged"
-	AssumptionRejected  = "rejected"
-	AssumptionWithdrawn = "withdrawn"
-)
-
-// State is open, or the word for what closed the assumption.
-func (a *Assumption) State() string {
-	switch {
-	case a.Acked:
-		return AssumptionAcked
-	case a.Rejected:
-		return AssumptionRejected
-	case a.Withdrawn:
-		return AssumptionWithdrawn
-	}
-	return AssumptionOpen
-}
-
-// OpenAssumptions returns t's assumptions that are not acknowledged, rejected
-// or withdrawn, in the order they were taken.
-func (t *Task) OpenAssumptions() []*Assumption {
-	var open []*Assumption
-	for _, a := range t.Assumptions {
-		if a.State() == AssumptionOpen {
-			open = append(open, a)
-		}
-	}
-	return open
-}
-
-// Assumption returns t's assumption with sequence number seq, or nil if it
-// has none with that sequence.
-func (t *Task) Assumption(seq int) *Assumption {
-	for _, a := range t.Assumptions {
-		if a.Seq == seq {
-			return a
-		}
-	}
-	return nil
-}
-
-// openAssumption is the assumption that an event of the log can close: the
-// first close wins. A binary that does not know a kind of close can write a
-// second one.
-func (t *Task) openAssumption(seq int) *Assumption {
-	if a := t.Assumption(seq); a != nil && a.State() == AssumptionOpen {
-		return a
-	}
-	return nil
 }
 
 // A DeferredReturn is a return from an interrupt status that a limit
@@ -968,6 +897,10 @@ type State struct {
 	// unwatched maps an actor to the time of its last turn end that left no
 	// wait armed; see [Project.unwatchedSince].
 	unwatched map[string]time.Time
+
+	// legacy is the legacy map of the profile, for the old events that the
+	// state applies.
+	legacy map[string]string
 }
 
 // Task returns the task id, or an error if there is no such task.
@@ -1034,7 +967,13 @@ func (e *FoldError) Unwrap() error { return e.Err }
 
 // Fold returns the state that the events make, in log order.
 func Fold(events []eventlog.Event) (*State, error) {
-	s := &State{Tasks: map[string]*Task{}, events: events}
+	return foldWith(nil, events)
+}
+
+// foldWith is [Fold] for a log that can hold old events: legacy is the map of
+// the profile ([profile.Profile.Legacy]).
+func foldWith(legacy map[string]string, events []eventlog.Event) (*State, error) {
+	s := &State{Tasks: map[string]*Task{}, events: events, legacy: legacy}
 	for i, e := range events {
 		if err := s.apply(e); err != nil {
 			return nil, &FoldError{Seq: i + 1, Type: e.ShortType(), Err: err}
@@ -1071,7 +1010,36 @@ func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
 	return nil
 }
 
+// apply folds e. An old event is folded as the item events that [translate]
+// gives for it, and the task keeps the event itself.
 func (s *State) apply(e eventlog.Event) error {
+	if !legacyEvent(e.ShortType()) {
+		return s.fold(e)
+	}
+	items, err := translate(e, s.legacy)
+	if err != nil {
+		return err
+	}
+	s.lastSeq = e.Seq()
+	s.applyProjectFacts(e)
+	t, err := s.Task(e.Subject)
+	if err != nil {
+		return err
+	}
+	if e.Workflow != "" {
+		t.Workflow, t.recordedWorkflow = e.Workflow, e.Workflow
+	}
+	for _, item := range items {
+		if err := s.applyItem(item); err != nil {
+			return err
+		}
+	}
+	t.record(e)
+	return nil
+}
+
+// fold folds an event that is not old.
+func (s *State) fold(e eventlog.Event) error {
 	s.lastSeq = e.Seq()
 	s.applyProjectFacts(e)
 	if t := s.Tasks[e.Subject]; t != nil && e.Workflow != "" {
@@ -1232,58 +1200,11 @@ func (s *State) apply(e eventlog.Event) error {
 			t.priorityTouched = true
 		}
 		t.record(e)
-	case TypeTaskAssumed:
-		var d TaskAssumed
-		if err := e.DecodeData(&d); err != nil {
+	case TypeItemOpened, TypeItemClosed:
+		if err := s.applyItem(e); err != nil {
 			return err
 		}
-		t, err := s.Task(e.Subject)
-		if err != nil {
-			return err
-		}
-		t.Assumptions = append(t.Assumptions, &Assumption{Seq: e.Seq(), Actor: e.Actor, Text: d.Text})
-		t.record(e)
-	case TypeTaskAssumptionAcked:
-		var d TaskAssumptionAcked
-		if err := e.DecodeData(&d); err != nil {
-			return err
-		}
-		t, err := s.Task(e.Subject)
-		if err != nil {
-			return err
-		}
-		for _, seq := range d.Sequences {
-			if a := t.openAssumption(seq); a != nil {
-				a.Acked = true
-			}
-		}
-		t.record(e)
-	case TypeTaskAssumptionRejected:
-		var d TaskAssumptionRejected
-		if err := e.DecodeData(&d); err != nil {
-			return err
-		}
-		t, err := s.Task(e.Subject)
-		if err != nil {
-			return err
-		}
-		if a := t.openAssumption(d.Sequence); a != nil {
-			a.Rejected, a.Note = true, d.Note
-		}
-		t.record(e)
-	case TypeTaskAssumptionWithdrawn:
-		var d TaskAssumptionWithdrawn
-		if err := e.DecodeData(&d); err != nil {
-			return err
-		}
-		t, err := s.Task(e.Subject)
-		if err != nil {
-			return err
-		}
-		if a := t.openAssumption(d.Sequence); a != nil {
-			a.Withdrawn, a.WithdrawnBy, a.Note = true, e.Actor, d.Note
-		}
-		t.record(e)
+		s.Tasks[e.Subject].record(e)
 	case TypeApprovalGiven:
 		var d ApprovalGiven
 		if err := e.DecodeData(&d); err != nil {

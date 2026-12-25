@@ -79,7 +79,12 @@
         }
       }
     ],
-    "open_assumptions": 1,
+    "open_items": [
+      {
+        "type": "assumption",
+        "count": 1
+      }
+    ],
     "column": "review",
     "openable_workdir": [
       "files",

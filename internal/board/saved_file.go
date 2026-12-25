@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,11 @@ func (p *Project) saveState(s *State, c eventlog.Cover, force bool) {
 	_ = p.writeSavedState(s, c)
 }
 
+// sameLegacy reports whether the saved state of h read the old events with the
+// legacy map of the profile. A state that read them with another map is not
+// the fold of the log.
+func (p *Project) sameLegacy(h SavedHeader) bool { return maps.Equal(h.Legacy, p.Profile.Legacy) }
+
 // A savedRead is what [Project.savedToStartFrom] found.
 type savedRead struct {
 	// state is the saved state, settled with the profile, for a read or a
@@ -150,7 +156,7 @@ func (p *Project) savedToStartFrom() savedRead {
 		return savedRead{}
 	}
 	s, h, err := DecodeState(data, version.Version)
-	if err != nil || p.settleSaved(s) != nil {
+	if err != nil || !p.sameLegacy(h) || p.settleSaved(s) != nil {
 		return savedRead{unusable: true}
 	}
 	return savedRead{state: s, cover: h.Cover}
@@ -160,7 +166,7 @@ func (p *Project) savedToStartFrom() savedRead {
 // and renames it to [SavedStateFile]. Two writers at once each fill a file of
 // their own, and the last rename wins.
 func (p *Project) writeSavedState(s *State, c eventlog.Cover) error {
-	data, err := EncodeState(s, SavedHeader{Version: version.Version, Cover: c})
+	data, err := EncodeState(s, SavedHeader{Version: version.Version, Cover: c, Legacy: p.Profile.Legacy})
 	if err != nil {
 		return err
 	}
@@ -243,6 +249,8 @@ func (p *Project) CheckSavedState() (SavedStateReport, error) {
 		return rep, nil
 	case err != nil:
 		return p.dropSavedState(rep, writable, err.Error())
+	case !p.sameLegacy(h):
+		return rep, nil
 	}
 	events, err := p.Log.ReadAll()
 	if err != nil {

@@ -161,7 +161,7 @@ func TestTheEventTypesOfTheGateAreTheOnesTheFoldKeeps(t *testing.T) {
 	kept := map[string]bool{}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "apply" {
+		if !ok || fn.Name.Name != "apply" && fn.Name.Name != "fold" {
 			continue
 		}
 		ast.Inspect(fn, func(n ast.Node) bool {
@@ -211,6 +211,12 @@ func TestTheEventTypesOfTheGateAreTheOnesTheFoldKeeps(t *testing.T) {
 					values[name.Name] = strings.Trim(lit.Value, `"`)
 				}
 			}
+		}
+	}
+	// [State.apply] keeps every old event.
+	for name, value := range values {
+		if legacyEvent(value) {
+			kept[name] = true
 		}
 	}
 	var fold []string

@@ -30,6 +30,8 @@ func everyEvent(t *testing.T) []eventlog.Event {
 		{TypeTaskAssumptionAcked, "T-1", "human", "", TaskAssumptionAcked{Sequences: []int{12}}},
 		{TypeTaskAssumptionRejected, "T-1", "human", "", TaskAssumptionRejected{Sequence: 12, Note: "no"}},
 		{TypeTaskAssumptionWithdrawn, "T-1", "developer", "", TaskAssumptionWithdrawn{Sequence: 12, Note: "gone"}},
+		{TypeItemOpened, "T-1", "developer", "", ItemOpened{Type: assumptionType, Args: map[string]string{"text": "x"}}},
+		{TypeItemClosed, "T-1", "human", "", ItemClosed{Item: 12, Outcome: outcomeReject, Note: "no"}},
 		{TypeApprovalGiven, "T-1", "reviewer", "", ApprovalGiven{}},
 		{TypeCheckRan, "T-1", "developer", "", CheckRan{Output: "ok"}},
 		{TypeActionRan, "T-1", "developer", "", ActionRan{Action: "a"}},
@@ -74,7 +76,7 @@ func TestAReadAndItsViewsParseEachEventsDataOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Fold(events); err != nil {
+	if _, err := foldWith(legacyAssumptions, events); err != nil {
 		t.Fatal(err)
 	}
 	if got := eventlog.DataParses() - before; got != int64(len(events)) {

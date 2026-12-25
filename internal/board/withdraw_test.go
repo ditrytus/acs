@@ -2,6 +2,7 @@ package board
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func assumed(t *testing.T, p *Project) (string, int) {
 	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	return task.ID, taskState(t, p, task.ID).Assumptions[0].Seq
+	return task.ID, taskState(t, p, task.ID).Items[0].Seq
 }
 
 func taskState(t *testing.T, p *Project, id string) *Task {
@@ -52,11 +53,11 @@ func TestWithdrawClosesTheAssumptionAndKeepsTheReason(t *testing.T) {
 			}
 
 			got := taskState(t, p, id)
-			a := got.Assumption(seq)
-			if !a.Withdrawn || a.WithdrawnBy != c.actor.Name || a.Note != "the plan changed" {
+			a := got.Item(seq)
+			if a.Outcome != outcomeWithdraw || a.ClosedBy != c.actor.Name || a.Note != "the plan changed" {
 				t.Errorf("assumption = %+v, want withdrawn by %s with the reason", a, c.actor.Name)
 			}
-			if open := got.OpenAssumptions(); len(open) != 0 {
+			if open := got.OpenItems(); len(open) != 0 {
 				t.Errorf("OpenAssumptions = %v, want none", open)
 			}
 		})
@@ -132,7 +133,7 @@ func TestOnlyTheHumanWithdrawsTheHumansAssumption(t *testing.T) {
 	if err := p.AssumeTask(human, task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	seq := taskState(t, p, task.ID).Assumptions[0].Seq
+	seq := taskState(t, p, task.ID).Items[0].Seq
 
 	err := p.WithdrawAssumption(developer, task.ID, task.ID, seq, "x")
 
@@ -164,10 +165,10 @@ func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
 	}
 
 	got := taskState(t, p, id)
-	if a := got.Assumption(first); a.Acked || !a.Withdrawn {
+	if a := got.Item(first); a.Outcome != outcomeWithdraw {
 		t.Errorf("first = %+v, want withdrawn and not acked", a)
 	}
-	if second := got.Assumptions[1]; !second.Acked {
+	if second := got.Items[1]; second.Outcome != outcomeAcknowledge {
 		t.Errorf("second = %+v, want acked", second)
 	}
 }
@@ -187,7 +188,7 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 		t.Errorf("a withdrawn assumption is still on the board:\n%s", out)
 	}
 	last := s.Tasks[id].events[len(s.Tasks[id].events)-1]
-	if got := Describe(last); !strings.Contains(got, "developer withdrew assumption #") || !strings.HasSuffix(got, "out of date") {
+	if got := Describe(last); !strings.Contains(got, "developer closed item #") || !strings.HasSuffix(got, "out of date") {
 		t.Errorf("Describe = %q", got)
 	}
 }
@@ -197,10 +198,10 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 // fold.
 func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
 	t.Parallel()
-	checkFoldedAssumptions(t, "testdata/assumptions/before-withdraw.log", []Assumption{
-		{Seq: 3, Actor: "developer", Text: "assume A", Acked: true},
-		{Seq: 4, Actor: "developer", Text: "assume B", Rejected: true, Note: "not B"},
-		{Seq: 5, Actor: "developer", Text: "assume C"},
+	checkFoldedAssumptions(t, "testdata/assumptions/before-withdraw.log", []Item{
+		oldItem(3, "assume A", outcomeAcknowledge, "human", ""),
+		oldItem(4, "assume B", outcomeReject, "human", "not B"),
+		oldItem(5, "assume C", "", "", ""),
 	})
 }
 
@@ -209,30 +210,36 @@ func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
 // acknowledge or reject it.
 func TestTheFirstCloseOfAnAssumptionWins(t *testing.T) {
 	t.Parallel()
-	checkFoldedAssumptions(t, "testdata/assumptions/closed-twice.log", []Assumption{
-		{Seq: 3, Actor: "developer", Text: "assume A", Withdrawn: true, WithdrawnBy: "developer", Note: "A is out of date"},
-		{Seq: 4, Actor: "developer", Text: "assume B", Withdrawn: true, WithdrawnBy: "developer", Note: "B is out of date"},
-		{Seq: 5, Actor: "developer", Text: "assume C", Acked: true},
+	checkFoldedAssumptions(t, "testdata/assumptions/closed-twice.log", []Item{
+		oldItem(3, "assume A", outcomeWithdraw, "developer", "A is out of date"),
+		oldItem(4, "assume B", outcomeWithdraw, "developer", "B is out of date"),
+		oldItem(5, "assume C", outcomeAcknowledge, "human", ""),
 	})
 }
 
-func checkFoldedAssumptions(t *testing.T, log string, want []Assumption) {
+// oldItem is the item that an assumption of the developer in an old log folds
+// to.
+func oldItem(seq int, text, outcome, closedBy, note string) Item {
+	return Item{Seq: seq, Type: assumptionType, Actor: "developer", Args: map[string]string{itemTextArg: text}, Outcome: outcome, ClosedBy: closedBy, Note: note}
+}
+
+func checkFoldedAssumptions(t *testing.T, log string, want []Item) {
 	t.Helper()
 	events, err := eventlog.Open(log).ReadAll()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := Fold(events)
+	s, err := foldWith(map[string]string{profile.LegacyAssumption: assumptionType}, events)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := s.Tasks["T-1"].Assumptions
+	got := s.Tasks["T-1"].Items
 	if len(got) != len(want) {
-		t.Fatalf("assumptions = %v, want %d", got, len(want))
+		t.Fatalf("items = %v, want %d", got, len(want))
 	}
 	for i := range want {
-		if *got[i] != want[i] {
-			t.Errorf("assumption %d = %+v, want %+v", i, *got[i], want[i])
+		if !reflect.DeepEqual(*got[i], want[i]) {
+			t.Errorf("item %d = %+v, want %+v", i, *got[i], want[i])
 		}
 	}
 }

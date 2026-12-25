@@ -10,6 +10,23 @@ description: The built-in root that every profile extends by default.
 agents:
   coordinator: {scope: project}
 
+# The types of items, the things that are open on a task until an outcome
+# closes them.
+items:
+  assumption:
+    description: A default that the opener took. Nothing waits for it.
+    args:
+      text: {kind: text, required: true, help: "What you chose, and why it is safe."}
+    open:
+      restrict: any
+      when: You made a choice that the task does not state and that is cheap to change. Record it and go on.
+    response: none
+    show: {card: true}
+    outcomes:
+      acknowledge: {restrict: human, done: acknowledged}
+      reject:      {restrict: human, note: required, done: rejected}
+      withdraw:    {restrict: [opener, human], note: required, when: The default no longer holds., done: withdrawn}
+
 # The shell commands that no agent session runs. A project removes an entry
 # with `NAME: null`, or changes it by its name. A pattern matches one command
 # of the shell text, not the raw text.

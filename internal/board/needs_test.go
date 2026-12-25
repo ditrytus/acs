@@ -109,7 +109,7 @@ func TestNeedsYouGoldenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AckTask(human, acked.ID, []int{s0.Tasks[acked.ID].OpenAssumptions()[0].Seq}); err != nil {
+	if err := p.AckTask(human, acked.ID, []int{s0.Tasks[acked.ID].OpenItems()[0].Seq}); err != nil {
 		t.Fatal(err)
 	}
 

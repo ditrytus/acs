@@ -43,7 +43,7 @@ The badge shows the number of tasks that have a need of one of these
 kinds:
 
 - an open question
-- an open assumption
+- an open item that has a card, such as an assumption
 - a status that you own, for example a proposal, a review or a blocked task
 - a session that waits in its window
 - a triggered move whose action failed

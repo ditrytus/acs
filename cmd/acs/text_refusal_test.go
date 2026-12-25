@@ -36,7 +36,7 @@ func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 	}
 	var seqs []string
 	for _, e := range mustEvents(t, state) {
-		if e.ShortType() == board.TypeTaskAssumed {
+		if e.ShortType() == board.TypeItemOpened {
 			seqs = append(seqs, e.Sequence)
 		}
 	}

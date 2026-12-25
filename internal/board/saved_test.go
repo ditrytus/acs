@@ -51,14 +51,16 @@ func savedFixture(t *testing.T) (*Project, []eventlog.Event) {
 		ev(TypeTaskNoted, id, "developer", "", TaskNoted{Text: "after the approvals"}),
 		ev(TypeTaskLabeled, id, "human", "", TaskLabeled{Labels: map[string]string{"emoji": "x"}}),
 		ev(TypeTaskAssumed, id, "developer", "", TaskAssumed{Text: "to reject"}),
+		ev(TypeItemOpened, id, "developer", "", ItemOpened{Type: assumptionType, Args: map[string]string{"text": "a new item"}}),
 		ev(TypeCheckRan, id, "developer", "", CheckRan{Command: "make", Pass: true}),
 		ev(TypeSessionSpawned, id, "coordinator", "", SessionSpawned{Agent: "developer", Backend: "none", Ref: "r1", PromptHash: "h"}),
 	})
 	// The move and the agent.spawn event that started the session share one
 	// time, so the move gives the session a status that its agent does not own.
-	rejected := len(mustRead(t, p)) - 4
+	rejected := len(mustRead(t, p)) - 5
 	appendBatch([]eventlog.Event{
 		ev(TypeTaskAssumptionRejected, id, "human", "", TaskAssumptionRejected{Sequence: rejected, Note: "no"}),
+		ev(TypeItemClosed, id, "human", "", ItemClosed{Item: rejected + 1, Outcome: outcomeAcknowledge}),
 		ev(TypeActionRan, id, "coordinator", "", ActionRan{Action: "agent.spawn", Pass: true, SpawnRef: "r1", Spawned: "started", Workdir: "/w", Branch: "b", BranchFrom: "main"}),
 		ev(TypeTaskMoved, id, "developer", "", TaskMoved{From: "in-progress", To: "review", Transition: "hand-over"}),
 	})

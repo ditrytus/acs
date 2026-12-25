@@ -171,6 +171,14 @@ func EventBlock(e eventlog.Event) string {
 		var d TaskAnswered
 		_ = e.DecodeData(&d)
 		return d.Answer
+	case TypeItemOpened:
+		var d ItemOpened
+		_ = e.DecodeData(&d)
+		return (&Item{Args: d.Args}).Text()
+	case TypeItemClosed:
+		var d ItemClosed
+		_ = e.DecodeData(&d)
+		return d.Note
 	case TypeTaskAssumed:
 		var d TaskAssumed
 		_ = e.DecodeData(&d)
@@ -401,6 +409,22 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			s += " (override)"
 		}
 		return s
+	case TypeItemOpened:
+		var d ItemOpened
+		if err := e.DecodeData(&d); err != nil {
+			break
+		}
+		return fmt.Sprintf("%s opened %s on **%s**: %s", head, d.Type, e.Subject, cut(cell((&Item{Args: d.Args}).Text())))
+	case TypeItemClosed:
+		var d ItemClosed
+		if err := e.DecodeData(&d); err != nil {
+			break
+		}
+		line := fmt.Sprintf("%s closed item #%d on **%s** with %s", head, d.Item, e.Subject, d.Outcome)
+		if d.Note != "" {
+			line += ": " + cut(cell(d.Note))
+		}
+		return line
 	case TypeTaskAssumed:
 		var d TaskAssumed
 		_ = e.DecodeData(&d)
