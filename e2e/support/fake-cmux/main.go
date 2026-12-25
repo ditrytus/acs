@@ -49,7 +49,7 @@ type group struct {
 
 // A failNext makes the next call of Command fail once with Message, and closes
 // the workspace that the call names, as when a workspace closes after a
-// listing.
+// listing. A failed send closes nothing: the tab is there for the next send.
 type failNext struct {
 	Command string `json:"command"`
 	Message string `json:"message"`
@@ -508,8 +508,10 @@ func run(argv []string) (string, error) {
 	c := parse(argv)
 	if next := s.FailNext; next != nil && next.Command == c.command {
 		s.FailNext = nil
-		s.remove(c.flags["workspace"])
-		s.reindex()
+		if c.command != "send" {
+			s.remove(c.flags["workspace"])
+			s.reindex()
+		}
 		if err := save(path, s, held); err != nil {
 			return "", err
 		}

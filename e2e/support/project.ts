@@ -607,6 +607,11 @@ export class Project {
     return JSON.parse(await readFile(this.cmux!.state, 'utf8'));
   }
 
+  // usesFakeCmux reports whether useFakeCmux ran.
+  usesFakeCmux(): boolean {
+    return this.cmux !== undefined;
+  }
+
   // cmuxCalls are the invocations of cmux so far, each as its arguments.
   async cmuxCalls(): Promise<string[][]> {
     const text = await readFile(this.cmux!.log, 'utf8');
