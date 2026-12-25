@@ -175,19 +175,21 @@ export function namesWord(text: string, name: string): boolean {
   return new RegExp(`(^|[^A-Za-z0-9-])${escaped}($|[^A-Za-z0-9-])`).test(text);
 }
 
-/** readBinaryCommands returns each command of `acs help` with the flags of its usage line. */
-export async function readBinaryCommands(): Promise<{ name: string; flags: string[] }[]> {
+/** readBinaryCommands returns each command of `acs help` with the flags and the text of its usage line. */
+export async function readBinaryCommands(): Promise<{ name: string; flags: string[]; usage: string }[]> {
   const { stdout, stderr } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
   const lines = (stdout + stderr).split('\n');
-  const found: { name: string; flags: string[] }[] = [];
+  const found: { name: string; flags: string[]; usage: string }[] = [];
   for (const line of lines.slice(lines.indexOf('Commands:') + 1)) {
     if (line === '' || !line.startsWith(' ')) break;
     const usage = line.match(/^\s+acs (\S+)(.*)$/);
     const head = line.match(/^ {2}(\S+)\s/);
     if (usage) {
       const flags = [...usage[2].matchAll(/(?:^|[\s[(|])(--?[A-Za-z][A-Za-z-]*)/g)].map((m) => m[1]);
-      found.find((c) => c.name === usage[1])?.flags.push(...flags);
-    } else if (head) found.push({ name: head[1], flags: [] });
+      const command = found.find((c) => c.name === usage[1]);
+      command?.flags.push(...flags);
+      if (command) command.usage = usage[2].trim();
+    } else if (head) found.push({ name: head[1], flags: [], usage: '' });
   }
   if (found.length === 0) throw new Error('no command in the output of acs help');
   if (!found.some((c) => c.flags.length > 0)) throw new Error('no flag in the usage lines of acs help');

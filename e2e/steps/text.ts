@@ -163,6 +163,11 @@ Then(
   },
 );
 
+Then('the line of {string} says that the command takes several task types', async ({ world }, name: string) => {
+  const command = commandLists.get(world)!.find((c) => c.name === name);
+  expect(command?.usage, `the line of acs ${name} in the command list`).toBe('[TASK-TYPE...]');
+});
+
 Then('the line of each command names every flag that the command accepts', async ({ world }) => {
   const missing: string[] = [];
   for (const { name } of commandLists.get(world)!) {
