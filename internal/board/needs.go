@@ -54,6 +54,8 @@ func (p *Project) needsYou(s *State) string {
 		p.writeNeedsBlock(&b, s, t)
 	}
 
+	writeFailedMoves(&b, failedMoves(s))
+
 	if len(asked) > 0 {
 		b.WriteString("### Questions\n\n")
 		for _, t := range asked {
@@ -318,4 +320,95 @@ func noteText(e eventlog.Event) (string, bool) {
 		return d.Answer, d.Answer != ""
 	}
 	return "", false
+}
+
+// A FailedMove is the last triggered move of a task whose action failed, while
+// the task is still in the status that the move leaves.
+type FailedMove struct {
+	// On is the trigger, To the target status and Transition the name of the
+	// transition, which is empty for an unnamed one.
+	On, To, Transition string
+	// Action is the action that failed and Output what it printed.
+	Action, Output string
+	// Seq and Time are those of the action.ran event of the failure.
+	Seq  int
+	Time time.Time
+}
+
+// FailedMove returns the latest failed action of a triggered move from the
+// current status of t, or nil when there is none: a move that was made, or any
+// other change of status, ends it.
+func (t *Task) FailedMove() *FailedMove {
+	var best *failedFact
+	for i := range t.facts.failed {
+		if f := &t.facts.failed[i]; f.seq > t.SinceSeq && (best == nil || f.seq > best.seq) {
+			best = f
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return &FailedMove{On: best.on, To: best.to, Transition: best.transition, Action: best.action, Output: best.errOutput, Seq: best.seq, Time: best.at}
+}
+
+// repeatsFailure reports whether r, the failed action of a triggered move, is
+// the last failure of that move since t entered its status: the same action
+// and the same output.
+func (t *Task) repeatsFailure(r ActionRan) bool {
+	for _, f := range t.facts.failed {
+		if f.seq > t.SinceSeq && f.on == r.On && f.to == r.To && f.transition == r.Transition {
+			return f.action == r.Action && f.errOutput == r.Error
+		}
+	}
+	return false
+}
+
+// changedBy reports whether r, an action that passed, changes t: it gives the
+// workdir or the branch a new value, clears one that t has, or names a session
+// that t does not have. An action that finds its work done returns the same
+// values, and changes nothing.
+func (t *Task) changedBy(r ActionRan) bool {
+	switch {
+	case r.Workdir != "" && r.Workdir != t.Workdir,
+		r.Branch != "" && r.Branch != t.Branch,
+		r.BranchFrom != "" && r.BranchFrom != t.BranchFrom,
+		r.ClearWorkdir && t.Workdir != "",
+		r.ClearBranch && t.Branch != "":
+		return true
+	}
+	if r.SpawnRef == "" && r.Spawned == "" {
+		return false
+	}
+	return !slices.ContainsFunc(t.Sessions, func(s Session) bool { return s.Ref == r.SpawnRef && !s.Closed })
+}
+
+// failedMoves returns the tasks of s that have a [Task.FailedMove], in board
+// order.
+func failedMoves(s *State) []*Task {
+	var out []*Task
+	for _, id := range s.Order {
+		if t := s.Tasks[id]; t.FailedMove() != nil {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// writeFailedMoves writes the "Failed moves" subsection of "Needs you": for
+// each task whose last triggered move failed, the move, the action and what
+// the action printed.
+func writeFailedMoves(b *strings.Builder, tasks []*Task) {
+	if len(tasks) == 0 {
+		return
+	}
+	b.WriteString("### Failed moves\n\n")
+	for _, t := range tasks {
+		f := t.FailedMove()
+		fmt.Fprintf(b, "- **%s** %s: the move `%s -> %s` (on %s) waits: its action `%s` failed at %s. A poll tries it again at each pass where the trigger fires, and makes the move when the action passes.\n\n",
+			t.ID, cell(t.Title), t.Status, f.To, f.On, f.Action, stamp(f.Time))
+		for line := range strings.SplitSeq(f.Output, "\n") {
+			fmt.Fprintf(b, "  > %s\n", line)
+		}
+		b.WriteString("\n")
+	}
 }

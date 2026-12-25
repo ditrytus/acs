@@ -431,7 +431,12 @@ var errTaskMoved = errors.New("the task moved after the caller read it")
 // takes the log lock, so a long check or action does not stop other agents
 // from working. If the task's status changes while a check or an action
 // runs, MoveTask refuses the move and writes nothing. If a check or an
-// action fails, MoveTask still records how it ran, but refuses the move.
+// action fails, MoveTask still records how it ran, but refuses the move. A
+// move that a trigger fires ([Move.On]) records a failed action only when its
+// action or output differs from the last failure of that move since the task
+// entered its status; it then writes no event of a check, and none of a passed
+// action that changed nothing on the task (see [Task.changedBy]). The error
+// is returned either way.
 //
 // A move into a done-category status also returns each task that waits on
 // m.ID through a [profile.InterruptTask] interrupt, running agent.spawn for
@@ -488,6 +493,11 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			run.Actions = p.knownActions(tr.Actions)
 		}
 		actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, run, m.Cut)
+		if m.On != "" && !errors.Is(actionErr, ErrInterrupted) {
+			for i := range actionsRan {
+				actionsRan[i].On, actionsRan[i].To, actionsRan[i].Transition = m.On, m.To, tr.Name
+			}
+		}
 	}
 	var returns []returnSpawn
 	if failed == nil && actionFailed == nil && w.Statuses[m.To].Category == profile.CategoryDone {
@@ -502,8 +512,12 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if t.SinceSeq != sinceSeq {
 			return nil, fmt.Errorf("%s moved to %s while a check or an action ran; the move is refused, try again", t.ID, t.Status)
 		}
+		repeat := m.On != "" && actionFailed != nil && t.repeatsFailure(*actionFailed)
 		var added []eventlog.Event
 		for _, r := range ran {
+			if repeat {
+				break
+			}
 			e, err := p.event(a, TypeCheckRan, t.ID, r)
 			if err != nil {
 				return nil, err
@@ -517,7 +531,10 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			}
 			added = append(added, e)
 		}
-		for _, r := range actionsRan {
+		for i, r := range actionsRan {
+			if repeat && (i == len(actionsRan)-1 || !t.changedBy(r)) {
+				continue
+			}
 			e, err := p.event(a, TypeActionRan, t.ID, r)
 			if err != nil {
 				return nil, err

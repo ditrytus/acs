@@ -51,7 +51,9 @@ Review the PR and merge it. Then accept the task, or send it back with a note.
 - review-to-in-progress: `acs move T-2 in-progress --note "..."`
 ```
 
-Below the per-task blocks, "Needs you" also lists questions that wait for
+Below the per-task blocks, "Needs you" also lists "Failed moves" (a move that a
+trigger fired and whose action failed, with the action's output, until the move
+is made), questions that wait for
 an answer (from `acs ask`) and open assumptions (from `acs assume`), each
 with the command that clears it, and an "Unwatched" line for any agent
 type with `watch: true` and no live `acs wait` right now — see

@@ -182,7 +182,7 @@ export class Project {
     const project = new Project(dir);
     await project.acsAt(fixtureEpoch, 'init', '--name', projectName, '--prefix', 'E', '--profile', join(supportDir, 'profile.yaml'));
     await cp(join(supportDir, 'profile.yaml'), join(dir, 'profile.yaml'));
-    for (const sub of ['checks', 'triggers', 'agents']) {
+    for (const sub of ['checks', 'triggers', 'actions', 'agents']) {
       await cp(join(supportDir, sub), join(dir, sub), { recursive: true });
     }
     await appendFile(join(dir, 'acs.yaml'), `emoji: ${projectEmoji}\n`);
@@ -434,7 +434,7 @@ export class Project {
     const lib = join(this.dir, 'lib');
     await mkdir(lib);
     await rename(join(this.dir, 'profile.yaml'), join(lib, 'profile.yaml'));
-    for (const sub of ['checks', 'triggers', 'agents']) await cp(join(this.dir, sub), join(lib, sub), { recursive: true });
+    for (const sub of ['checks', 'triggers', 'actions', 'agents']) await cp(join(this.dir, sub), join(lib, sub), { recursive: true });
     await writeFile(join(this.dir, 'profile.yaml'), 'profile: e2e-lib\nextends: lib/profile.yaml\n');
   }
 
