@@ -249,15 +249,10 @@ closes its window and starts a fresh session. The result says `could not
 be resumed; started fresh`, and a task gets a note with the same words.
 
 `instance: new` starts a fresh session on every entry into the status. When
-the owner's session on the task is alive, acs first asks it for a handoff
-note, as `--force-new` does, and then closes it and records a
-`session.closed` event. The request says: "Start from `acs show ID`: take
-the status from its status line, not from your memory." The request is
-delivered like a wake pointer: it counts only when it starts a turn of that
-session, with one Enter nudge in between. A request that starts no turn
-within 10 seconds, and again after the nudge, ends the wait at once; the
-replacement's first message then says that the session did not take the
-request. When that session is dead, acs does not resume it.
+the owner's session on the task is alive, acs closes it and records a
+`session.closed` event. It types nothing into that session and does not
+wait for its turn to end. When that session is dead, acs does not resume
+it.
 The result says `instance: new; the previous session was closed`. Only the
 session of the status's owner is closed: no other role's session on the
 task changes. `acs spawn` and the `agent.spawn` action follow this rule. The
@@ -629,8 +624,7 @@ reason `interrupted`, and then `session.turn-started`. The history reads
 The stop hook does not refuse an end with the reason `error` or
 `interrupted` for a watching session with no wait armed (see
 [Watching](#watching)). Such an end does not clear an unwatched line.
-The end of an interrupted turn does not wake `acs wait` and does not end
-the wait for a handoff note.
+The end of an interrupted turn does not wake `acs wait`.
 
 If your `~/.claude/settings.json` calls a dispatcher, `StopFailure`
 needs its own entry under `hooks` there, as

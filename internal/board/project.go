@@ -280,12 +280,6 @@ type Project struct {
 	// test sets it to make agents.close reach a fake [Backend] instead.
 	backendByName func(name string) (Backend, error)
 
-	// HandoffTimeout is how long acs waits for a live session to answer a
-	// request for a handoff note before it replaces or closes the session.
-	// Zero sends no request. [Load] sets [DefaultHandoffTimeout], so every
-	// entry point that loads a project asks.
-	HandoffTimeout time.Duration
-
 	// wakeConfirmTimeout overrides [WakeConfirmTimeout] for agent.spawn's
 	// wake confirmation. Zero keeps the default; tests set it to run a
 	// short time limit.
@@ -444,11 +438,10 @@ func loadProject(root string, loadProfile func(string) (*profile.Profile, error)
 		log.Now = now
 	}
 	return &Project{
-		Root:           root,
-		Config:         cfg,
-		Profile:        prof,
-		Log:            log,
-		HandoffTimeout: DefaultHandoffTimeout,
+		Root:    root,
+		Config:  cfg,
+		Profile: prof,
+		Log:     log,
 	}, nil
 }
 

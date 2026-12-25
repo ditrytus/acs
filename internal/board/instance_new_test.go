@@ -29,10 +29,9 @@ func instanceTask(t *testing.T, p *Project, status, agent string, alive bool) (*
 	return task, b
 }
 
-func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T) {
+func TestInstanceNewClosesTheLiveSessionAtOnceAndStartsFresh(t *testing.T) {
 	t.Parallel()
 	p := spawnProject(t)
-	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
 
 	res, err := p.Spawn(context.Background(), coordinator, b, task, t.TempDir(), "", false)
@@ -42,8 +41,11 @@ func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T
 	if res.Reused || res.Resumed || res.Ref != "workspace:30" {
 		t.Errorf("result = %+v, want a fresh session, not a reuse or a resume", res)
 	}
-	if !b.wakeCalled || !strings.Contains(b.wakeMessage, "handoff:") {
-		t.Errorf("wake = %q, want a handoff request", b.wakeMessage)
+	if b.wakeCalled {
+		t.Errorf("wake = %q, want nothing typed into the replaced session", b.wakeMessage)
+	}
+	if strings.Contains(b.startPlan.Message, "predecessor") {
+		t.Errorf("first message = %q, want nothing about the old session", b.startPlan.Message)
 	}
 	if strings.Count(strings.Join(b.calls, ","), "close:workspace:9") != 1 {
 		t.Errorf("calls = %v, want one close of the old session", b.calls)
@@ -80,7 +82,6 @@ func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T
 func TestInstanceNewStartsFreshOverADeadSession(t *testing.T) {
 	t.Parallel()
 	p := spawnProject(t)
-	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", false)
 
 	res, err := p.Spawn(context.Background(), coordinator, b, task, t.TempDir(), "", false)
@@ -91,7 +92,7 @@ func TestInstanceNewStartsFreshOverADeadSession(t *testing.T) {
 		t.Errorf("resumed = %v, resume ID = %q, want a fresh start", res.Resumed, b.startPlan.ResumeSessionID)
 	}
 	if b.wakeCalled {
-		t.Error("a dead session must not be asked for a handoff")
+		t.Error("a dead session must get no message")
 	}
 	if res.Note != "instance: new; the previous session was closed" {
 		t.Errorf("note = %q", res.Note)
@@ -116,7 +117,6 @@ func TestInstanceNewWithNoSessionStartsOne(t *testing.T) {
 func TestInstanceReuseKeepsTheLiveSession(t *testing.T) {
 	t.Parallel()
 	p := spawnProject(t)
-	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-progress", "developer", true)
 
 	res, err := p.Spawn(context.Background(), coordinator, b, task, t.TempDir(), "", false)
@@ -131,7 +131,6 @@ func TestInstanceReuseKeepsTheLiveSession(t *testing.T) {
 func TestInstanceNewLeavesAnotherRolesSessionAlone(t *testing.T) {
 	t.Parallel()
 	p := spawnProject(t)
-	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
 	mustRawEvent(t, p, coordinator, reviveBase, TypeSessionSpawned, task.ID, SessionSpawned{Agent: "developer", Name: "acs-test-" + task.ID + "-developer", Backend: "fake", Ref: "workspace:7"})
 
@@ -148,15 +147,11 @@ func TestInstanceNewLeavesAnotherRolesSessionAlone(t *testing.T) {
 func TestInstanceNewDoesNotReplaceTheSessionOfAReturnFromAnInterrupt(t *testing.T) {
 	t.Parallel()
 	p := spawnProject(t)
-	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
 	b.findFound, b.findRef = true, "workspace:9"
 
 	if _, _, err := p.runAction(coordinator, task, "agent.spawn", profile.Transition{To: "in-testing", Return: true}, nil); err != nil {
 		t.Fatal(err)
-	}
-	if b.wakeCalled && strings.Contains(b.wakeMessage, "handoff:") {
-		t.Errorf("wake = %q, want no handoff request for a return from an interrupt", b.wakeMessage)
 	}
 	if len(b.calls) != 0 {
 		t.Errorf("calls = %v, want the live session kept", b.calls)

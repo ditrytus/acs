@@ -212,25 +212,14 @@ Then('both tabs are recorded closed and the move happened', async ({ world }) =>
 
 When('the coordinator finishes the task', async ({ world }) => {
   await rememberTabs(world);
-  const live = JSON.parse(world.noted.get('live sessions') ?? '[]') as string[];
-  if (live.length === 0) {
-    await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
-    return;
-  }
-  const tabs: Record<string, string[]> = JSON.parse(world.noted.get('tabs')!);
   const closedBefore = (await world.project.summaries(world.current)).filter((line) => line.includes('closed a session')).length;
   world.noted.set('closed before', String(closedBefore));
-  const sendsBefore = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
-  let finished = false;
-  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'done').finally(() => (finished = true));
-  await Promise.all([pending, world.project.answerHandoffs(live, tabs, world.current, sendsBefore, () => finished)]);
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
 });
 
 When('the reviewer sends the task back', async ({ world }) => {
   await rememberTabs(world);
-  let finished = false;
-  const pending = world.project.acsAsSession('reviewer', world.current, 'move', world.current, 'in-development').finally(() => (finished = true));
-  await Promise.all([pending, world.project.answerHandoff('developer', world.current, () => finished)]);
+  await world.project.acsAsSession('reviewer', world.current, 'move', world.current, 'in-development');
 });
 
 When('the human runs acs start', async ({ world }) => {

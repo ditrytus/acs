@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -795,7 +794,6 @@ func tipAbbrev(h string) string {
 // underneath.
 func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error) {
 	var extra []actionExtra
-	p.requestHandoffs(a, t)
 	for _, sess := range t.Sessions {
 		if sess.Closed {
 			continue
@@ -814,33 +812,6 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		extra = append(extra, actionExtra{Type: TypeSessionClosed, Data: SessionClosed{Backend: sess.Backend, Ref: sess.Ref, Result: result}})
 	}
 	return ActionRan{}, extra, nil
-}
-
-// requestHandoffs asks every live session of t that [Project.agentsClose]
-// will close for a handoff note, all at once, so that the wait is one
-// timeout and not one for each session. A session that it cannot ask is
-// skipped: the close, and its own errors, follow.
-func (p *Project) requestHandoffs(a Actor, t *Task) {
-	var wg sync.WaitGroup
-	for _, sess := range t.Sessions {
-		if sess.Closed || (a.Session != "" && sess.Agent == a.Name) {
-			continue
-		}
-		hook := t.hooks.lastWithProcess(sess.Agent)
-		if hook == nil || hook.state == "ended" || p.harnessGone(hook) {
-			continue
-		}
-		b, err := p.resolveBackend(sess.Backend)
-		if err != nil {
-			continue
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, _ = p.requestHandoff(context.Background(), b, sess.Ref, p.taskPlace(t, sess.Agent), sess.Agent, t.ID, p.HandoffTimeout)
-		}()
-	}
-	wg.Wait()
 }
 
 // resolveBackend returns the [Backend] named name, for [Project.agentsClose]:
@@ -1039,13 +1010,6 @@ func (p *Project) deliverWake(b Backend, ref string, place Place, agent, subject
 	if err := waker.Wake(context.Background(), ref, place, pointer); err != nil {
 		return false, err
 	}
-	return p.confirmDelivery(b, ref, place, agent, subject, pointer, after)
-}
-
-// confirmDelivery waits for the prompt event that carries pointer
-// after sequence number after, with one try of the backend's [WakeNudger] in
-// between: the second half of [Project.deliverWake].
-func (p *Project) confirmDelivery(b Backend, ref string, place Place, agent, subject, pointer string, after int) (seen bool, err error) {
 	timeout := p.wakeTimeout()
 	seen, err = p.awaitPrompt(agent, subject, pointer, after, timeout)
 	if err == nil && !seen {

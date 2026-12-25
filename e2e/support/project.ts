@@ -801,43 +801,6 @@ export class Project {
     }
   }
 
-  // answerHandoff waits for a message that is typed into a cmux tab, and then
-  // starts the turn of the session of agent on the task with it and ends that
-  // turn, as a session does that writes a handoff note. It stops when
-  // finished says so.
-  async answerHandoff(agent: string, task: string, finished: () => boolean): Promise<void> {
-    while (!finished()) {
-      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send');
-      if (sends.length > 0) {
-        await this.recordTurnStart(agent, task, sends[0].at(-1)!);
-        await this.recordTurnStop(agent, task);
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
-  // answerHandoffs answers the handoff request that each of agents gets, as
-  // answerHandoff does for one: it finds a request by the tab it was sent to
-  // (tabs maps an agent to its tab references) among the sends after the
-  // first skip. It stops when finished says so or every agent has answered.
-  async answerHandoffs(agents: string[], tabs: Record<string, string[]>, task: string, skip: number, finished: () => boolean): Promise<void> {
-    const answered = new Set<string>();
-    while (!finished() && answered.size < agents.length) {
-      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send').slice(skip);
-      for (const call of sends) {
-        const surface = call[call.indexOf('--surface') + 1];
-        const agent = agents.find((a) => tabs[a]?.includes(surface));
-        if (agent && !answered.has(agent)) {
-          answered.add(agent);
-          await this.recordTurnStart(agent, task, call.at(-1)!);
-          await this.recordTurnStop(agent, task);
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
   // confirmStart waits until the board records a spawn with a sequence number
   // greater than after, and then sends the SessionStart hook of the session of
   // agent on the task, with pid as its harness process when one is given. A
@@ -896,9 +859,25 @@ export class Project {
     }
   }
 
-  // tabsOpened is how many tabs acs has opened in cmux so far.
-  async tabsOpened(): Promise<number> {
-    return (await this.cmuxCalls()).filter(([command]) => command === 'rename-tab').length;
+  // holdFakeCmux makes each call of command to the fake cmux hang until the
+  // project is removed. It returns a check of whether such a call has come.
+  async holdFakeCmux(command: string): Promise<() => boolean> {
+    const cmux = join(this.cmux!.bin, 'cmux');
+    const held = join(this.cmux!.bin, 'held');
+    await rm(cmux);
+    await writeFile(
+      cmux,
+      `#!/bin/sh
+if [ "$1" = ${command} ]; then
+  : >'${held}'
+  while [ -e '${held}' ]; do sleep 0.1; done
+  exit 1
+fi
+exec '${fakeCmuxBinary}' "$@"
+`,
+      { mode: 0o755 },
+    );
+    return () => existsSync(held);
   }
 
   // editFakeCmux changes what the fake cmux holds, to set up a state that
