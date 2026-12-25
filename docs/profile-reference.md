@@ -330,8 +330,8 @@ reject:
 | Key | Meaning |
 |---|---|
 | `to` | Required. An agent type, `opener` (the agent type that opened the item) or `owner` (the owner of the task's status). One `to` cannot be there twice. |
-| `else` | The same names as `to`. It gets the pointer when the engine cannot reach `to`: an agent type of the scope `task` that has no session on the task and does not own its status. With no `else`, or when the engine cannot reach `else` either, the coordinator gets it. An agent type of the scope `project` is always reached: with no live session, the delivery fails. |
-| `say` | A sentence that the pointer carries. It is one line: `acs check` refuses a line break, a tab, and the characters `\n`, `\r` and `\t`, which the terminal reads as keys. The same holds for `done`. |
+| `else` | The same names as `to`. It gets the pointer when the engine cannot reach `to`: an agent type of the scope `task` that has no session on the task and does not own its status, or whose session is dead on a final task. With no `else`, or when the engine cannot reach `else` either, the coordinator gets it. An agent type of the scope `project` is always reached: with no live session, the delivery fails. |
+| `say` | A sentence that the pointer carries. It is one line: `acs check` refuses a line break, a tab, and a backslash followed by `n`, `r` or `t`, because the terminal reads each of them as a key. The same holds for `done`. |
 
 The pointer names the task, the item, the outcome and the `say` sentence, for
 example `DEMO-1: assumption #12 rejected: The human rejected this default.
