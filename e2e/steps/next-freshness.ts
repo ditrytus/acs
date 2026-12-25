@@ -1,6 +1,7 @@
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { developerSession } from './next.ts';
+import { startRelay } from './relay.ts';
 
 async function openWithSession(world: World): Promise<void> {
   await developerSession(world, 'Fresh');
@@ -161,4 +162,18 @@ When('the session of {string} uses a tool right after the page opened', async ({
 
 Then('the row of {string} shows the new sign of life without a reload', async ({ world }, title: string) => {
   await world.next.expectSessionLine(world.tasks.get(title)!, /^\d+s ago$/);
+});
+
+Given('a board with no relay', async () => {});
+
+Given('a relay that is alive on the board and made a pass 2 minutes ago', async ({ world }) => {
+  await startRelay(world, { ACS_FIXTURE_NOW: new Date(Date.now() - 2 * 60_000).toISOString().replace(/\.\d+Z$/, 'Z') });
+});
+
+Then('the page says that the relay does not run', async ({ world }) => {
+  await world.next.expectRelay('The relay does not run');
+});
+
+Then('the page shows that the last pass was 2 minutes ago', async ({ world }) => {
+  await world.next.expectRelay('Last pass 2m ago');
 });

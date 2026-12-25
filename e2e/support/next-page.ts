@@ -1125,6 +1125,11 @@ export class NextPage extends LivePage {
     await expect(this.headerState).toHaveText(text, { timeout });
   }
 
+  // expectRelay waits for the words of the header about the relay.
+  async expectRelay(text: string): Promise<void> {
+    await expect(this.page.locator('#relay')).toHaveText(text, { timeout: 10_000 });
+  }
+
   async expectRoundStateDot(): Promise<void> {
     const dot = await this.headerState.evaluate((el) => {
       const { width, height } = getComputedStyle(el, '::before');

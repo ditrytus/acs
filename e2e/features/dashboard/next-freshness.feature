@@ -107,3 +107,13 @@ Feature: the new dashboard says when the board stops answering
     And the new dashboard is open
     When the session of "First" uses a tool right after the page opened
     Then the row of "First" shows the new sign of life without a reload
+
+  Scenario: the page says that the relay does not run
+    Given a board with no relay
+    When the human opens the new dashboard
+    Then the page says that the relay does not run
+
+  Scenario: the page shows the age of the last pass
+    Given a relay that is alive on the board and made a pass 2 minutes ago
+    And the new dashboard is open with a clock that a step can move
+    Then the page shows that the last pass was 2 minutes ago
