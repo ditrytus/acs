@@ -168,7 +168,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	}
 	now := p.now
 	if now == nil {
-		now = time.Now
+		now = p.waitClock()
 	}
 	var deadline time.Time
 	if opts.Timeout > 0 {

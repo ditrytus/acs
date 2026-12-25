@@ -1083,8 +1083,8 @@ exec '${fakeCmuxBinary}' "$@"
 
   // writeNotes adds count notes on the task id to the log, in order, as one
   // write to the file. The text of note n is `note n`, from 1.
-  async writeNotes(id: string, count: number): Promise<void> {
-    await this.acs('note', id, 'note 1');
+  async writeNotes(id: string, count: number, agent?: string): Promise<void> {
+    await (agent ? this.acsAs(agent, '', 'note', id, 'note 1') : this.acs('note', id, 'note 1'));
     const lines = (await readFile(this.logPath, 'utf8')).trimEnd().split('\n');
     const note = JSON.parse(lines.at(-1)!) as EventRecord & { id: string };
     const added = Array.from({ length: count - 1 }, (_, index) =>
