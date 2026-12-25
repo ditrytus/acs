@@ -118,7 +118,7 @@ func TestTaskDetailNotes(t *testing.T) {
 	}
 }
 
-// Each case is the events that follow on one task of the fixture, and the items
+// Each case is the events that follow on one task of the fixture, and the entries
 // that they add to its Notes: the kind, the text, the state, the first line of
 // the question that an answer answers, and who withdrew an assumption.
 func TestTaskNoteViews(t *testing.T) {
@@ -182,14 +182,14 @@ func TestTaskNoteViews(t *testing.T) {
 			[]string{"question Merge? not answered"},
 		},
 		{
-			"a move with a note is an item, with its formatted note",
+			"a move with a note is an entry, with its formatted note",
 			[]event{
 				{board.TypeTaskMoved, "reviewer", board.TaskMoved{From: "in-progress", To: "review", Note: "Two things:\n\n- one\n- **two**"}},
 			},
 			[]string{"move Two things:onetwo in-progress → review"},
 		},
 		{
-			"a move with no words of an actor is not an item",
+			"a move with no words of an actor is not an entry",
 			[]event{
 				{board.TypeTaskMoved, "system", board.TaskMoved{From: "in-progress", To: "done", On: "pr-merged", Evidence: "merged"}},
 				{board.TypeTaskMoved, "human", board.TaskMoved{From: "done", To: "review", Note: " \n "}},

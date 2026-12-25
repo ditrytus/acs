@@ -10,14 +10,14 @@ import { formatAge } from "./row.js";
 
 const html = htm.bind(h);
 
-// Note is one item. opened holds the items that the human opened.
+// Note is one entry. opened holds the entries that the human opened.
 function Note({ note, now, opened }) {
   const text = useRef(null);
   const [long, setLong] = useState(false);
   const [, setDrawn] = useState(0);
   const open = opened.has(note.sequence);
   useLayoutEffect(() => {
-    // An open item is not clipped, so it keeps its button.
+    // An open entry is not clipped, so it keeps its button.
     const measure = () => {
       if (!opened.has(note.sequence)) setLong(text.current.scrollHeight > text.current.clientHeight);
     };
