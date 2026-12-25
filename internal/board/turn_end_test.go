@@ -1,11 +1,9 @@
 package board
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
 )
@@ -182,26 +180,5 @@ func TestAnInterruptedEndDoesNotWake(t *testing.T) {
 		if e.ShortType() == TypeSessionStopped && unwrap(p.stoppedIsWaking(s, e)) {
 			t.Error("the end of an interrupted turn wakes, although the session runs a new turn")
 		}
-	}
-}
-
-// The handoff request is itself the prompt that records the interrupted
-// turn's end, so that end must not close the wait for the note.
-func TestAnInterruptedEndDoesNotEndTheHandoffWait(t *testing.T) {
-	t.Parallel()
-	p := spawnProject(t)
-	p.HandoffTimeout = 2 * time.Second
-	task, b := liveHandoffTask(t, p)
-	b.onWake = func(m string) {
-		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev", Reason: StopInterrupted})
-		tookRequest(t, p, "developer", task.ID, m)
-	}
-
-	start := time.Now()
-	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
-		t.Fatal(err)
-	}
-	if got := time.Since(start); got < p.HandoffTimeout {
-		t.Errorf("the spawn took %s, want the full wait of %s for the note", got, p.HandoffTimeout)
 	}
 }

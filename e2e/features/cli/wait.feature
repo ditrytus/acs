@@ -63,3 +63,20 @@ Feature: a wait gathers what lands while it settles
     Given the coordinator waits
     When the log file is replaced by one with more events
     Then the wait reads the log whole once and goes on
+
+  Scenario: a wait does not end on its own caller's quiet events
+    Given a board whose only new event is the end of the coordinator's own turn
+    And the coordinator waits
+    When the time of the quiet limit passes on the test's clock
+    Then the wait goes on
+
+  Scenario: a quiet event of another actor still ends the wait at the limit
+    Given a board on which a developer's session ended a turn that wakes nobody
+    And the coordinator waits
+    When the time of the quiet limit passes on the test's clock
+    Then the wait ends and prints the event of the developer
+
+  Scenario: many quiet events of the caller do not end the wait
+    Given a board on which the coordinator wrote as many quiet events as the limit of events
+    And the coordinator waits
+    Then the wait goes on

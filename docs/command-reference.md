@@ -318,7 +318,7 @@ prompts](prompt-composition.md#stale-prompts).
 ## `acs spawn`
 
 ```
-acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]
+acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new]
 ```
 
 Starts, or finds, the session that owns task `ID`'s current status.
@@ -328,33 +328,11 @@ owner's own `cwd` field; without it, [Where a session works](profile-reference.m
 decides. `--permission-mode` picks the session's permission mode; the
 default depends on the harness. `--force-new`, human only, starts a
 session although the log shows one is live, for a session that hangs.
-Before it starts the new session, `--force-new` asks the live session,
-in cmux only, for a handoff note: it types one message into the tab that
-asks for a note that starts with `handoff:` (what is in flight, what was
-tried and failed, what comes next). The request says: "Start from
-`acs show ID`: take the status from its status line, not from your
-memory." The request is delivered like a wake pointer: it counts only
-when it starts a turn of that session or is queued by it, with one Enter
-nudge in between. It then waits for the end of that session's turn: a
-`session.stopped` or a `session.waiting` of the session after the
-request. The end of an interrupted turn does not count. A session that
-watches may stop only while a wait is armed, and the log then records
-`session.stopped`. A `session.waiting` means the session is blocked on a
-prompt in its own window, so it ends the wait too.
-`--handoff-timeout` is the longest wait (default `2m`); `0` sends no
-request. When the time is over, the new session starts anyway. Its first
-message says "Your predecessor left a handoff note, sequence N", "No
-handoff note came within DURATION", or "The session did not take the
-handoff request" when the request got neither a started turn nor a
-queued prompt within 10 seconds and again after the nudge; that ends the
-wait at once. No request goes out when the session's
-harness process is gone or the backend cannot type into a tab.
-Every entry point that loads the project sends it: the same request goes
-out before the `agents.close` action closes a session (all live sessions
-of the task are asked at once, so the wait is that of the longest confirmed
-request, not one for each, and a session that takes no request ends after about 20
-seconds), and before `acs spawn` closes a dead session whose harness
-process still runs. `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs spawn` would
+The new session starts at once. acs types nothing into the old session
+and does not close it: close its tab yourself, or two sessions work on
+the task. The `agents.close` action and `instance: new` close a live
+session, also with no message and no wait for its turn to end.
+`ACS_BACKEND=cmux|terminal|none` overrides the backend `acs spawn` would
 otherwise pick by machine. In cmux the session is a tab, named by its
 agent type, of the one workspace of the task, titled `EMOJI ID`; a
 workspace in the old shape, `ID AGENT`, is left alone while its session
@@ -370,7 +348,7 @@ acs-demo-DEMO-1-developer: not started (ACS_BACKEND=none) none:1 on none (harnes
 ## `acs start`
 
 ```
-acs start TYPE [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]
+acs start TYPE [--permission-mode MODE] [--force-new]
 ```
 
 Starts the session for a project-scope agent type: the coordinator,
@@ -382,9 +360,7 @@ and reuses a session silently while it runs: with a live session on
 record, a second `acs start TYPE` refuses outright, naming the session
 it already recorded. The session's process decides whether it is live,
 by the rule of [`acs up`](#acs-up). The backend and the title of a
-workspace do not decide. `--handoff-timeout` is accepted as on `acs
-spawn`; a project session has no task to hold a handoff note, so `acs
-start` sends no request.
+workspace do not decide.
 
 With a session that is not live instead — by the same rule — `acs start`
 resumes it: with a harness session ID on record for it, it asks the
@@ -395,7 +371,8 @@ why. A harness that cannot resume the recorded ID is a refusal instead,
 naming `--force-new` as the way past it. `--permission-mode` picks the
 session's permission mode; the default depends on the harness.
 `--force-new` skips the live check and the resume, and starts a session
-regardless, for one that hangs. `ACS_BACKEND=cmux|terminal|none`
+regardless, for one that hangs. It does not close the old session: close
+its tab yourself, or two sessions work at once. `ACS_BACKEND=cmux|terminal|none`
 overrides the backend `acs start` would otherwise pick by machine, the
 way it does for `acs spawn`. See [Start a new
 project](start-a-project.md#start-the-coordinator) and
@@ -1050,10 +1027,11 @@ reading the log for `--settle DURATION` more (20 seconds by default),
 so that a burst of events — a check, a link, a move, and a stopped
 session, all from one hand-over — lands in one printed batch instead
 of several. `--settle 0` turns this off: `acs wait` then prints as
-soon as it finds one waking event, with nothing more collected. A run
-that gets no waking event at all still cannot wait forever: 50 events,
-or 30 minutes since the first of them, also ends the wait and prints
-what came in.
+soon as it finds one waking event, with nothing more collected. With
+no waking event, 50 events of other actors, or 30 minutes since the
+first of them, also end the wait, and it prints what came in, the
+caller's own events included. The events of the caller alone never
+end the wait.
 
 `acs wait` also compares the [saved state](durability.md#the-saved-state) with
 the state that it holds, about once a minute, and decodes no event of the log

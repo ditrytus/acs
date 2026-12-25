@@ -51,7 +51,9 @@ Review the PR and merge it. Then accept the task, or send it back with a note.
 - review-to-in-progress: `acs move T-2 in-progress --note "..."`
 ```
 
-Below the per-task blocks, "Needs you" also lists questions that wait for
+Below the per-task blocks, "Needs you" also lists "Failed moves" (a move that a
+trigger fired and whose action failed, with the action's output, until the move
+is made), questions that wait for
 an answer (from `acs ask`) and open assumptions (from `acs assume`), each
 with the command that clears it, and an "Unwatched" line for any agent
 type with `watch: true` and no live `acs wait` right now — see
@@ -112,9 +114,10 @@ default), so that a burst of events — the check, the link, the move
 and the stopped session a hand-over makes, all within a few seconds —
 reaches the coordinator as one wake-up, not several.
 `acs wait --settle 0` turns this off, and returns on the first waking
-event, the way it always did. A run with no waking event at all still
-cannot wait forever: 50 events, or 30 minutes since the first of them,
-also ends the wait. `acs wait --every-event` drops waking events
+event, the way it always did. With no waking event, 50 events of other
+actors, or 30 minutes since the first of them, also end the wait. The
+events of the caller, and of its own sessions, do not count: they alone
+never end the wait. `acs wait --every-event` drops waking events
 altogether and restores the plain rule `acs wait` used before it told
 one kind of event from another: the first event of any kind, from a
 different actor, ends the wait.

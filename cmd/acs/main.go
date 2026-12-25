@@ -53,7 +53,7 @@ func init() {
 		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
 		{"prompt", "ID | --role TYPE [--status S] [--task ID]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
-		{"start", "TYPE [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
+		{"start", "TYPE [--permission-mode MODE] [--force-new]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
 		{"up", "[--dry-run] [--all] [--no-dashboard] [--no-otel]", "After a restart, bring back the project's sessions and the session that owns each task now (--all: every session that acs did not close), the dashboard and, when an OTLP endpoint is set, the trace exporter (a human only)", runUp},
 		{"dashboard", "[--url] [--port N] [--open] [--no-reexec]", "Serve the project as a web page and a JSON API, for the human only; --url prints its address and starts nothing", runDashboard},
 		{"otel", "[--once] [--replay] [--logs]", "Export every task as an OpenTelemetry trace, derived from the log, to an OTLP/HTTP endpoint", runOtel},

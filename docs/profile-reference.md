@@ -338,7 +338,7 @@ statuses:
 |---|---|---|
 | `category` | `todo`, `active`, `frozen` or `done`, required | See [Statuses and categories](concepts.md#statuses-and-categories). |
 | `owner` | actor name | Who acts while a task is here: a human, `coordinator`, `system`, or an agent type. Required unless the status is `final` or an interrupt. |
-| `instance` | `reuse` or `new` | Whether `acs spawn` and `agent.spawn` reuse the owner's existing session for this task (`reuse`), or close it after a handoff request and start a fresh one (`new`). A dead session is not resumed for `new`. A return from an interrupt keeps the live session. Default: engine and backend decide (see [Agents](agents.md)). |
+| `instance` | `reuse` or `new` | Whether `acs spawn` and `agent.spawn` reuse the owner's existing session for this task (`reuse`), or close it and start a fresh one (`new`). A dead session is not resumed for `new`. A return from an interrupt keeps the live session. Default: engine and backend decide (see [Agents](agents.md)). |
 | `holds` | list of resource names | The resources this status needs. Not enforced yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run). |
 | `interrupt` | `decision`, `resource` or `task` | Marks this status as the workflow's interrupt of that kind. Its category must be `frozen`. A workflow has at most one status of each kind. See [Interrupts](concepts.md#interrupts). |
 | `final` | boolean | True if and only if the category is `done`. |
@@ -466,7 +466,10 @@ move an action refused before is safe to try again. `acs move` records
 an `action.ran` event for each action it runs, with its name, how long
 it took, and its error text if it failed — for a declared action's
 script, the exit code and the tail of its output. A failed action
-refuses the move; the task's status does not change.
+refuses the move; the task's status does not change. A move that a trigger
+fires records a failed action only when its action or its output differs from
+the last failure of that move since the task entered its status; the poll
+still runs the action at each pass where the trigger fires.
 
 ## Who made the move
 
