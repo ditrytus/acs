@@ -436,10 +436,16 @@ var errTaskMoved = errors.New("the task moved after the caller read it")
 // can do each declared transition. If the restrict list does not name the
 // human, the event records an override. Each validator must find no
 // problem, except the work-in-progress limit, which never refuses a
-// human's move. Only a human can set m.Force. It skips the validators, which
-// are the conditions and the checks of the move. It also goes past each
-// feature that the engine does not do at this time. The actions of the
-// transition still run.
+// human's move. Only a human can set m.Force. It skips the holds of the open
+// items of the task, and the validators, which are the conditions and the
+// checks of the move. It also goes past each feature that the engine does not
+// do at this time. The actions of the transition still run.
+//
+// A move that an open item holds is refused (see [profile.Hold]), unless the
+// transition ignores holds. MoveTask reads the holds again after the checks,
+// before the first action, and once more as it writes the move. A move into a
+// done-category status closes each open item of the task as withdrawn, in the
+// same write.
 //
 // MoveTask runs each check validator's command, then each action, before it
 // takes the log lock, so a long check or action does not stop other agents
@@ -501,7 +507,20 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			return nil, err
 		}
 	}
-	if failed == nil {
+	// An item can open while a check runs, and an action cannot be taken back.
+	var heldLate error
+	if !m.Force && failed == nil {
+		now, err := read()
+		if err != nil {
+			return nil, p.explain(err)
+		}
+		if nt, err := now.Task(m.ID); err == nil {
+			if errs := p.held(nt, tr); len(errs) > 0 {
+				heldLate = holdError{errs}
+			}
+		}
+	}
+	if failed == nil && heldLate == nil {
 		run := tr
 		if m.Force {
 			run.Actions = p.knownActions(tr.Actions)
@@ -514,7 +533,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		}
 	}
 	var returns []returnSpawn
-	if failed == nil && actionFailed == nil && w.Statuses[m.To].Category == profile.CategoryDone {
+	if failed == nil && heldLate == nil && actionFailed == nil && w.Statuses[m.To].Category == profile.CategoryDone {
 		returns = p.planReturns(s, t.ID)
 	}
 	sinceSeq := t.SinceSeq
@@ -555,8 +574,20 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			}
 			added = append(added, e)
 		}
-		if failed != nil || actionFailed != nil {
+		if failed != nil || actionFailed != nil || heldLate != nil {
 			return added, nil
+		}
+		// An item can open while an action runs.
+		if errs := p.held(t, tr); !m.Force && len(errs) > 0 {
+			heldLate = holdError{errs}
+			return added, nil
+		}
+		if w.Statuses[m.To].Category == profile.CategoryDone {
+			closed, err := p.withdrawals(t, m.To)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, closed...)
 		}
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
 			From: t.Status, To: m.To, Transition: tr.Name, Note: m.Note, Override: override, Forced: m.Force,
@@ -611,6 +642,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	}
 	if actionErr != nil {
 		return nil, actionErr
+	}
+	if heldLate != nil {
+		return nil, heldLate
 	}
 	if p.leavesLimit(t.Workflow, t.Status, m.To) {
 		p.runDeferredReturns(read)
@@ -1590,7 +1624,7 @@ type Option struct {
 // transition (On set) is always blocked, for every actor: it names the
 // trigger that makes the move, since a poll of that trigger is the only way
 // this move happens, never `acs move` ([Project.selectTransition]). It also
-// names each full limit that holds the move back. Options
+// names each open item and each full limit that holds the move back. Options
 // also returns the [Project.AskTask] and [Project.AnswerTask] options for
 // that status, which the workflow does not declare as transitions.
 func (p *Project) Options(s *State, t *Task, a Actor) []Option {
@@ -1600,6 +1634,9 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 		if tr.On != "" {
 			// A poll makes the move as system, so the limits apply whoever asks.
 			blocked := []string{triggerOnlyReason(tr)}
+			for _, err := range p.held(t, tr) {
+				blocked = append(blocked, err.Error())
+			}
 			for _, err := range refusals(s, p.full(s, t, tr.To)) {
 				blocked = append(blocked, err.Error())
 			}
@@ -1693,15 +1730,16 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 	return false, fmt.Errorf("only %s can do %s (move to %s); you are %s", strings.Join(tr.Restrict, " or "), tr.Name, tr.To, a.Name)
 }
 
-// checkTransition does a check of each validator of tr, and refuses each
-// action of tr that [Project.actionKnown] does not know: a built-in name
+// checkTransition refuses a move that an open item holds, does a check of each
+// validator of tr, and refuses each action of tr that [Project.actionKnown] does not know: a built-in name
 // [builtActions] does not implement (pr.create, pr.merge), never a
 // profile-declared script action. It refuses the other features that the
 // engine does not do at this time. It does not enforce the
 // work-in-progress limits for a human actor: a limit applies to the
 // coordinator, the system and the agent types, never to a human. The refusal
 // is a [waitError] when limits are its only cause and one of them is a named
-// limit.
+// limit, and a [holdError] when items are a cause and only limits are beside
+// them.
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
 	for _, v := range tr.Validate {
@@ -1747,6 +1785,12 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 	}
 	if to.Interrupt != "" {
 		errs = append(errs, fmt.Errorf("status %s is an interrupt, and interrupts are %w", tr.To, ErrNotImplemented))
+	}
+	if items := p.held(t, tr); len(items) > 0 {
+		if len(errs) == 0 {
+			return holdError{append(items, refusals(s, full)...)}
+		}
+		errs = append(errs, items...)
 	}
 	if len(errs) == 0 && slices.ContainsFunc(full, func(l workLimit) bool { return !l.agent }) {
 		return waitError{refusals(s, full)}

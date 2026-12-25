@@ -408,6 +408,8 @@ type Transition struct {
 	Actions  []string    `yaml:"actions"`
 	Carries  string      `yaml:"carries"`
 	On       string      `yaml:"on"`
+	// IgnoresHolds lets the move pass when an open item holds it.
+	IgnoresHolds bool `yaml:"ignores_holds"`
 
 	// Order settles which of the triggered transitions from one status
 	// wins, when more than one of their probes is true at once: the

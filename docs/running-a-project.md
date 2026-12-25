@@ -250,7 +250,7 @@ relay runs, the pass runs only when a wait polls or when you run `acs poll`.
 
 To see that polling works, run `acs poll --last`. It shows when the last
 pass started and ended, which command ran it, how many probes ran, and
-what the pass moved, which moves wait for room or were not made, and what failed. A last pass that ended longer ago
+what the pass moved, which moves wait for room or for an item or were not made, and what failed. A last pass that ended longer ago
 than the interval of the relay, or of the wait with no relay, means that nothing polls now. See
 [`acs poll`](command-reference.md#acs-poll).
 

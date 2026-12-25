@@ -270,3 +270,35 @@ func TestTaskNoteViews(t *testing.T) {
 		})
 	}
 }
+
+// The detail says that the engine closed an item, also with an outcome that
+// only the human can choose.
+func TestTheDetailNamesTheSystemThatWithdrewAnItem(t *testing.T) {
+	p, _, id := fixture(t)
+	p.Profile.Items["assumption"].Outcomes["withdraw"] = profile.ItemOutcome{Restrict: profile.Actors{profile.ActorHuman}, Done: "withdrawn"}
+	if err := p.AssumeTask(board.Actor{Name: "developer"}, "", id, "Port 9000"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := s.Tasks[id].OpenItems()[0].Seq
+	if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
+		e, err := eventlog.New(board.TypeItemClosed, id, board.ItemClosed{Item: seq, Outcome: "withdraw"})
+		e.Actor = profile.ActorSystem
+		return []eventlog.Event{e}, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range detailOf(t, newTestServer(t, p), id).Notes {
+		if n.Sequence != seq {
+			continue
+		}
+		if n.ClosedBy != profile.ActorSystem {
+			t.Errorf("closed by %q, want the system: %+v", n.ClosedBy, n)
+		}
+		return
+	}
+	t.Errorf("no entry of item #%d", seq)
+}

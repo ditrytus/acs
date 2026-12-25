@@ -1449,10 +1449,10 @@ func TestRejectAssumptionOnADoneTask(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq

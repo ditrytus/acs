@@ -214,10 +214,12 @@ items:
 | `response` | `none` or `text` | Whether a close gives an answer as text. Default: `none`. Each card has a box for a note. With `text`, the box asks for the answer, and every button of the card sends it, so no button is an objection. |
 | `outcomes` | map of name to outcome, at least one | The ways an item closes, see below. |
 | `show` | map | `card: true` draws a card in "Needs you" while the item is open and the human can close it. |
+| `holds` | list of holds | The moves of the task that an open item refuses, see [Holds](#holds). Default: none. |
 
 An outcome has `restrict` (required), `note: required` when the close needs a
 note, `when` and `roles` as for `open`, and `done`, the word for an item that
-this outcome closed (default: the name of the outcome).
+this outcome closed (default: the name of the outcome, and `withdrawn` for
+`withdraw`).
 
 `restrict` is one name or a list. A name is an agent type, `human`, `any`,
 `opener` (the agent type that opened the item, from a session on its task or
@@ -239,6 +241,42 @@ An item keeps the type and the arguments that it was opened with. The outcomes
 of its type, and how it is drawn, are read from the profile each time, so a
 changed type applies to the
 open items at once.
+
+### Holds
+
+```yaml
+items:
+  stop:
+    description: The task stays where it is.
+    open: {restrict: any, hold: opener}
+    holds: [{leave: current}]
+    outcomes:
+      seen: {restrict: human}
+```
+
+Each entry of `holds` has one key:
+
+- `leave: SET`: while the task is in a status of the set, no move takes it out
+  of that status.
+- `enter: SET`: no move takes the task from outside the set into it.
+
+`SET` is `current` (the status of the task at the time the item was opened), a
+list of status names, or `{category: NAME}`.
+
+With `hold: opener` under `open`, the opener chooses whether an item holds, with
+`acs item open ... --hold`; an item opened without the flag holds nothing.
+Without `open.hold`, each item of the type holds.
+
+A held move is refused with the list of the items that hold it, for each actor
+and also for a [trigger](running-a-project.md#triggers). The human's `--force`
+passes. A transition with [`ignores_holds: true`](#transitions) passes too; set
+it on the moves that drop, park or block a task. `acs ask`, `acs answer` and the
+return from an [interrupt](concepts.md#interrupts) are not transitions, and no
+item holds them.
+
+A move into a status of the category `done` closes each open item of the task,
+of each type, with the outcome `withdraw`. A type need not declare that
+outcome: its item then shows as withdrawn.
 
 `acs assume`, `ack`, `reject` and `withdraw` open and close items of the type
 that [`legacy:`](#legacy) names for `assumption`, else of the type
@@ -463,6 +501,7 @@ transitions:
 | `actions` | list of action names | Effects that run after validation, before the move is written. See [Actions](#actions). |
 | `on` | trigger name | Fires this transition through `acs poll` instead of `acs move`. See [Triggers](running-a-project.md#triggers). |
 | `order` | whole number | Among the transitions with `on:` from one status whose probes are correct at the same poll, the lowest `order:` wins, then the name. Default: 100. Has no effect on a transition with no `on:`. |
+| `ignores_holds` | `true` or `false` | The move passes although an open item [holds](#holds) it. |
 | `carries` | string | A free label a project's own prose can read; the engine gives it no meaning. |
 
 A transition's own name is lower case, digits and hyphens. Two

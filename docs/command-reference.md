@@ -196,7 +196,8 @@ With no ID, `acs show` shows the task in `ACS_TASK`, or else the task of
 the session's record. With neither, it fails with the usage line.
 
 Shows one task, and the transitions the caller can do from it now, with
-the reason beside each one that is blocked. `-o` (or `--output`) defaults
+the reason beside each one that is blocked. A transition that an open item
+[holds](profile-reference.md#holds) names each such item. `-o` (or `--output`) defaults
 to `text`.
 `--history-full` also prints the old and the new value of each field an
 edit changed, and the full old body. `--sections` picks, and orders, the
@@ -664,7 +665,10 @@ acs move ID STATUS [--note TEXT] [--force]
 Moves a task to `STATUS`, by resolving the one transition, among those
 from its current status with no `on:`, whose `restrict` admits the
 caller. `--note` records a note with the move. `--force`, human only,
-skips the conditions and the checks of the move. The actions of the
+skips the conditions and the checks of the move, and each
+[hold](profile-reference.md#holds) of an open item. A move into a status of
+the category `done`, forced or not, withdraws each open
+[item](concepts.md#items) of the task. The actions of the
 transition run, and an action that fails refuses the move. See
 [Transitions](concepts.md#transitions).
 
@@ -874,7 +878,7 @@ DEMO-1: assumption #12 withdrawn by architect
 ## `acs item`
 
 ```
-acs item open ID TYPE [--arg NAME=VALUE] [--file F] [TEXT]
+acs item open ID TYPE [--arg NAME=VALUE] [--hold] [--file F] [TEXT]
 acs item close ID ITEM OUTCOME [--file F] [NOTE]
 acs item list [ID]
 acs item help [TYPE]
@@ -886,7 +890,8 @@ the types of items of the profile.
 - `open` opens an item of the type `TYPE` on the task `ID` and prints its ID.
   `TEXT`, or `--file F`, is the argument `text`. `--arg NAME=VALUE` gives any
   argument of the type, and can be repeated. The type's `open.restrict` says
-  who can open it.
+  who can open it. `--hold` makes the item [hold](profile-reference.md#holds)
+  the task; only a type with `hold: opener` takes it.
 - `close` closes the open item `ITEM` with `OUTCOME`. The outcome's
   `restrict` says who can choose it. An outcome with `note: required` needs
   `NOTE`. The first close of an item wins.
@@ -1173,8 +1178,10 @@ The last line is the summary, and `acs poll` always prints it: the probes
 that ran, the time, the moves, the errors, and the moves that wait for
 room. A move that only limits refuse, a named limit among them, is not an
 error: see
-[Work-in-progress limits](concepts.md#work-in-progress-limits). Errors go
-to standard error.
+[Work-in-progress limits](concepts.md#work-in-progress-limits). A move that
+an open item [holds](profile-reference.md#holds), and that no validator
+refuses, is not an error either: its line says `held by an item`, and the
+summary then ends with `N held by items`. Errors go to standard error.
 
 `acs poll --last` runs no probe. It prints the record of the last pass,
 whether `acs poll`, `acs wait --poll` or `acs relay` ran it:

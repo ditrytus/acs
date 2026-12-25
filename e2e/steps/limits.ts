@@ -57,6 +57,7 @@ Given('a task {string} that asked a question from in-development', async ({ worl
 
 Given('a task {string} in human-review whose trigger for a conflict fires', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'human-review');
+  await world.project.addFailingMove('human-review');
   await writeFile(join(world.project.dir, `conflict-${world.current}`), '');
 });
 

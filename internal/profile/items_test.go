@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestValidateItems(t *testing.T) {
@@ -28,6 +30,13 @@ func TestValidateItems(t *testing.T) {
 		{"no outcome", "remark", func(t *ItemType) { t.Outcomes = nil }, nil, "no outcome"},
 		{"a kind of argument", "remark", func(t *ItemType) { t.Args = map[string]ItemArg{"at": {Kind: "time"}} }, nil, "not implemented"},
 		{"a response", "remark", func(t *ItemType) { t.Response = "choice" }, nil, "not implemented"},
+		{"a hold of the current status", "remark", func(t *ItemType) { t.Holds = []Hold{{Leave: &StatusSet{Current: true}}} }, nil, ""},
+		{"a hold with no key", "remark", func(t *ItemType) { t.Holds = []Hold{{}} }, nil, "one of leave and enter"},
+		{"a hold of an unknown status", "remark", func(t *ItemType) { t.Holds = []Hold{{Enter: &StatusSet{Statuses: []string{"gone"}}}} }, nil, "no workflow has the status"},
+		{"a hold of an unknown category", "remark", func(t *ItemType) { t.Holds = []Hold{{Enter: &StatusSet{Category: "busy"}}} }, nil, "is not known"},
+		{"a hold of no status", "remark", func(t *ItemType) { t.Holds = []Hold{{Leave: &StatusSet{}}} }, nil, "is empty"},
+		{"a choice of the hold without holds", "remark", func(t *ItemType) { t.Open.Hold = ItemHoldOpener }, nil, "holds nothing"},
+		{"another choice of the hold", "remark", func(t *ItemType) { t.Open.Hold = "human" }, nil, "not implemented"},
 		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"question": "remark"}, "not implemented"},
 		{"legacy names no type", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "gone"}, "not a type"},
 		{"legacy names a type with other outcomes", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "remark"}, `no outcome "acknowledge"`},
@@ -45,5 +54,25 @@ func TestValidateItems(t *testing.T) {
 				t.Errorf("validateItems = %v, want ErrNotImplemented", err)
 			}
 		})
+	}
+}
+
+func TestAStatusSetInYAML(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"current":            "current",
+		"[new, review]":      "new, review",
+		"{category: active}": "category active",
+		"now":                "",
+		"{categroy: active}": "",
+	} {
+		var s StatusSet
+		err := yaml.Unmarshal([]byte(text), &s)
+		switch {
+		case want == "" && err == nil:
+			t.Errorf("%s: no error", text)
+		case want != "" && (err != nil || s.String() != want):
+			t.Errorf("%s = %q, %v, want %q", text, s.String(), err, want)
+		}
 	}
 }

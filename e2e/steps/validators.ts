@@ -42,7 +42,9 @@ Given('a task {string} on the repository {string} in in-development', async ({ w
 });
 
 When('the developer hands the task over', async ({ world }) => {
-  outcomes.set(world, await world.project.acsAsOutcome('developer', world.current, 'move', world.current, 'review'));
+  const outcome = await world.project.acsAsOutcome('developer', world.current, 'move', world.current, 'review');
+  outcomes.set(world, outcome);
+  world.noted.set('outcome', JSON.stringify(outcome));
 });
 
 Then('the task is in review', async ({ world }) => {

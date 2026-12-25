@@ -152,10 +152,10 @@ func firstLine(s string) string {
 	return strings.TrimSpace(strings.TrimLeft(line, "#"))
 }
 
-// namedCloser is who closed i, when the outcome lets an actor other than the
-// human choose it, so that the detail says which one did.
+// namedCloser is who closed i, when it was the engine or the outcome lets an
+// actor other than the human choose it, so that the detail says which one did.
 func namedCloser(p *board.Project, i *board.Item) string {
-	if typ := p.Profile.Items[i.Type]; typ != nil && slices.Equal(typ.Outcomes[i.Outcome].Restrict, profile.Actors{profile.ActorHuman}) {
+	if typ := p.Profile.Items[i.Type]; typ != nil && i.ClosedBy != profile.ActorSystem && slices.Equal(typ.Outcomes[i.Outcome].Restrict, profile.Actors{profile.ActorHuman}) {
 		return ""
 	}
 	return i.ClosedBy

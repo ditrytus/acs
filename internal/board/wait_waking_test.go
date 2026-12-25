@@ -776,7 +776,7 @@ func TestAnItemClosedWakesOnlyForAnObjection(t *testing.T) {
 	for _, tc := range []struct {
 		outcome string
 		want    bool
-	}{{outcomeAcknowledge, false}, {outcomeWithdraw, false}, {outcomeReject, true}} {
+	}{{outcomeAcknowledge, false}, {profile.ItemOutcomeWithdraw, false}, {outcomeReject, true}} {
 		t.Run(tc.outcome, func(t *testing.T) {
 			t.Parallel()
 			p := personal(t)

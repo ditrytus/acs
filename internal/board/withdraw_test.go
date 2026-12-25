@@ -54,7 +54,7 @@ func TestWithdrawClosesTheAssumptionAndKeepsTheReason(t *testing.T) {
 
 			got := taskState(t, p, id)
 			a := got.Item(seq)
-			if a.Outcome != outcomeWithdraw || a.ClosedBy != c.actor.Name || a.Note != "the plan changed" {
+			if a.Outcome != profile.ItemOutcomeWithdraw || a.ClosedBy != c.actor.Name || a.Note != "the plan changed" {
 				t.Errorf("assumption = %+v, want withdrawn by %s with the reason", a, c.actor.Name)
 			}
 			if open := got.OpenItems(); len(open) != 0 {
@@ -165,7 +165,7 @@ func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
 	}
 
 	got := taskState(t, p, id)
-	if a := got.Item(first); a.Outcome != outcomeWithdraw {
+	if a := got.Item(first); a.Outcome != profile.ItemOutcomeWithdraw {
 		t.Errorf("first = %+v, want withdrawn and not acked", a)
 	}
 	if second := got.Items[1]; second.Outcome != outcomeAcknowledge {
@@ -211,8 +211,8 @@ func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
 func TestTheFirstCloseOfAnAssumptionWins(t *testing.T) {
 	t.Parallel()
 	checkFoldedAssumptions(t, "testdata/assumptions/closed-twice.log", []Item{
-		oldItem(3, "assume A", outcomeWithdraw, "developer", "A is out of date"),
-		oldItem(4, "assume B", outcomeWithdraw, "developer", "B is out of date"),
+		oldItem(3, "assume A", profile.ItemOutcomeWithdraw, "developer", "A is out of date"),
+		oldItem(4, "assume B", profile.ItemOutcomeWithdraw, "developer", "B is out of date"),
 		oldItem(5, "assume C", outcomeAcknowledge, "human", ""),
 	})
 }
@@ -220,7 +220,7 @@ func TestTheFirstCloseOfAnAssumptionWins(t *testing.T) {
 // oldItem is the item that an assumption of the developer in an old log folds
 // to.
 func oldItem(seq int, text, outcome, closedBy, note string) Item {
-	return Item{Seq: seq, Type: assumptionType, Actor: "developer", Args: map[string]string{itemTextArg: text}, Outcome: outcome, ClosedBy: closedBy, Note: note}
+	return Item{Seq: seq, Type: assumptionType, Actor: "developer", Args: map[string]string{itemTextArg: text}, Status: "new", Outcome: outcome, ClosedBy: closedBy, Note: note}
 }
 
 func checkFoldedAssumptions(t *testing.T, log string, want []Item) {

@@ -25,6 +25,36 @@ const remarkType = (type = 'remark', outcome = 'seen') => `items:
       ${outcome}: {restrict: human}
 `;
 
+// heldType is a type of items with a hold. It has the outcome of remarkType,
+// and a withdrawal.
+const heldType = (type: string, holds: string, open = '{restrict: any}') => `items:
+  ${type}:
+    description: A thing that holds the task.
+    args:
+      text: {kind: text, required: true, help: "What holds it."}
+    open: ${open}
+    holds: [${holds}]
+    show: {card: true}
+    outcomes:
+      seen: {restrict: human}
+      withdraw: {restrict: [opener, human], note: required, done: withdrawn}
+`;
+
+// The types of items of the scenarios, by name.
+const itemTypes: Record<string, string> = {
+  stop: heldType('stop', '{leave: current}'),
+  gate: heldType('gate', '{enter: {category: active}}'),
+  memo: heldType('memo', '{leave: current}', '{restrict: any, hold: opener}'),
+};
+
+// declareType adds the type of items name to the profile, unless the profile
+// has it.
+async function declareType(world: World, name: string): Promise<void> {
+  const profile = await readFile(join(world.project.dir, 'profile.yaml'), 'utf8');
+  if (profile.includes(`\n  ${name}:\n    description:`)) return;
+  await world.project.addToProfile(itemTypes[name] ?? remarkType(name));
+}
+
 const id = (world: World, title: string) => world.tasks.get(title)!;
 
 async function needsYou(world: World): Promise<string> {
@@ -122,9 +152,9 @@ Then('the check fails and names the old assumptions', async ({ world }) => {
   expect(outcome.stdout + outcome.stderr).toContain('legacy:');
 });
 
-Given('a task {string} in in-development with an open item of the type {string}', async ({ world }, title: string, type: string) => {
-  await world.project.addToProfile(remarkType(type));
-  await createTaskIn(world, title, 'in-development');
+Given('a task {string} in {word} with an open item of the type {string}', async ({ world }, title: string, status: string, type: string) => {
+  await declareType(world, type);
+  await createTaskIn(world, title, status);
   await world.project.acsAs('developer', world.current, 'item', 'open', world.current, type, 'the port is fixed');
   await noteItem(world, world.current);
 });
@@ -147,4 +177,78 @@ Then('the developer cannot close the item', async ({ world }) => {
 Then('the human can close the item', async ({ world }) => {
   await world.project.acs('item', 'close', world.current, world.noted.get('item')!, 'seen');
   expect((await world.project.acs('item', 'list', world.current)).stdout).not.toContain(`#${world.noted.get('item')}`);
+});
+
+Given('a fixture profile with an item type {string} that holds the task in its current status', async ({ world }, type: string) => {
+  await declareType(world, type);
+});
+
+Given('a fixture profile with an item type {string} that holds the entry into the active statuses', async ({ world }, type: string) => {
+  await declareType(world, type);
+});
+
+Given('a fixture profile with an item type {string} whose opener chooses the hold', async ({ world }, type: string) => {
+  await declareType(world, type);
+});
+
+Given("the profile's drop ignores holds", async ({ world }) => {
+  await world.project.replaceInProfile(
+    'drop-dev:   {from: in-development, to: dropped, restrict: human}',
+    'drop-dev:   {from: in-development, to: dropped, restrict: human, ignores_holds: true}',
+  );
+});
+
+Given('an open item of the type {string} on {string}', async ({ world }, type: string, title: string) => {
+  await declareType(world, type);
+  await world.project.acs('item', 'open', id(world, title), type, 'the port is fixed');
+  await noteItem(world, id(world, title));
+});
+
+When('the human moves {string} to {word} with force', async ({ world }, title: string, status: string) => {
+  await world.project.acs('move', id(world, title), status, '--force');
+});
+
+When('the human drops {string}', async ({ world }, title: string) => {
+  await world.project.acs('move', id(world, title), 'dropped');
+});
+
+Then('{string} is dropped', async ({ world }, title: string) => {
+  expect((await world.project.show(id(world, title))).status).toBe('dropped');
+});
+
+Then('the item is closed as withdrawn', async ({ world }) => {
+  const item = world.noted.get('item')!;
+  expect((await world.project.acs('item', 'list', world.current)).stdout).not.toContain(`#${item}`);
+  const shown = (await world.project.acs('show', world.current, '--history-full')).stdout;
+  expect(shown.split('\n').find((line) => line.includes('the port is fixed'))).toContain('(withdrawn)');
+});
+
+Then('the move is refused and names the item', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain(`#${world.noted.get('item')}`);
+});
+
+When('the developer opens an item of the type {string} on {string} without the hold', async ({ world }, type: string, title: string) => {
+  await world.project.acsAs('developer', id(world, title), 'item', 'open', id(world, title), type, 'the port is fixed');
+  await noteItem(world, id(world, title));
+});
+
+When('the developer opens an item of the type {string} on {string} with the hold', async ({ world }, type: string, title: string) => {
+  await world.project.acsAs('developer', id(world, title), 'item', 'open', id(world, title), type, '--hold', 'the port is fixed');
+  await noteItem(world, id(world, title));
+});
+
+Then('the developer can hand the task over', async ({ world }) => {
+  await world.project.acsAs('developer', world.current, 'move', world.current, 'review');
+});
+
+When('the developer shows {string}', async ({ world }, title: string) => {
+  world.noted.set('shown', (await world.project.acsAs('developer', id(world, title), 'show', id(world, title))).stdout);
+});
+
+Then('acs show says under the hand-over that the item holds it', async ({ world }) => {
+  const shown = world.noted.get('shown')!;
+  const handOver = shown.slice(shown.indexOf('  hand-over:'), shown.indexOf('  block:'));
+  expect(handOver).toContain(`#${world.noted.get('item')}`);
 });

@@ -53,12 +53,13 @@ func runItemOpen(dir string, args []string) error {
 	file := textFileFlag(fs)
 	values := itemArgs{}
 	fs.Var(values, "arg", "argument NAME=VALUE of the type (repeatable)")
+	hold := fs.Bool("hold", false, "the item holds the task, for a type that lets the opener choose")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) < 2 {
-		return errors.New("usage: acs item open ID TYPE [--arg NAME=VALUE] [--file F] [TEXT]")
+		return errors.New("usage: acs item open ID TYPE [--arg NAME=VALUE] [--hold] [--file F] [TEXT]")
 	}
 	// An argument holds text that the command records, as TEXT does.
 	for _, name := range slices.Sorted(maps.Keys(values)) {
@@ -80,7 +81,7 @@ func runItemOpen(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	seq, err := p.OpenItem(id.Actor, id.Task, pos[0], pos[1], values)
+	seq, err := p.OpenItem(id.Actor, id.Task, pos[0], pos[1], values, *hold)
 	if err != nil {
 		return err
 	}
@@ -186,8 +187,16 @@ func runItemHelp(dir string, args []string) error {
 // writeItemHelp writes what an actor reads about the type of items name.
 func writeItemHelp(w io.Writer, name string, t *profile.ItemType) {
 	fmt.Fprintf(w, "%s: %s\n", name, t.Description)
-	fmt.Fprintf(w, "  acs item open ID %s [--arg NAME=VALUE] [TEXT]\n", name)
+	hold, when := "", "holds"
+	if t.Open.Hold == profile.ItemHoldOpener {
+		hold, when = " [--hold]", "holds with --hold"
+	}
+	fmt.Fprintf(w, "  acs item open ID %s [--arg NAME=VALUE]%s [TEXT]\n", name, hold)
 	fmt.Fprintf(w, "  opened by: %s\n", strings.Join(t.Open.Restrict, ", "))
+	for _, h := range t.Holds {
+		key, set := h.Set()
+		fmt.Fprintf(w, "  %s: %s %s\n", when, key, set)
+	}
 	if t.Open.When != "" {
 		fmt.Fprintf(w, "  when: %s\n", t.Open.When)
 	}

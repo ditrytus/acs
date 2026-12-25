@@ -28,7 +28,7 @@ type PollPass struct {
 	Fired  int        `json:"fired"`
 	Moves  []PollMove `json:"moves,omitempty"`
 	Errors []string   `json:"errors,omitempty"`
-	// Held lists the moves that wait for room.
+	// Held lists the moves that wait for room or for an open item.
 	Held []PollHeld `json:"held,omitempty"`
 	// Dropped lists the moves that the pass did not make, because the task
 	// changed status after the pass read it.
@@ -36,18 +36,23 @@ type PollPass struct {
 }
 
 // A PollHeld is a move whose probe fired and that only limits refuse, at
-// least one of them a named limit.
+// least one of them a named limit, or that an open item holds.
 type PollHeld struct {
 	ID     string `json:"id"`
 	From   string `json:"from"`
 	To     string `json:"to"`
 	On     string `json:"on"`
 	Reason string `json:"reason"`
+	ByItem bool   `json:"by_item,omitempty"`
 }
 
 // String returns the line that reports h.
 func (h PollHeld) String() string {
-	return fmt.Sprintf("%s: waits for room: %s -> %s (on %s): %s", h.ID, h.From, h.To, h.On, h.Reason)
+	waits := "waits for room"
+	if h.ByItem {
+		waits = "held by an item"
+	}
+	return fmt.Sprintf("%s: %s: %s -> %s (on %s): %s", h.ID, waits, h.From, h.To, h.On, h.Reason)
 }
 
 // A PollDropped is a move whose probe fired for a task that changed status
@@ -71,12 +76,23 @@ func (r PollPass) Summary() string {
 	if !r.Ended.IsZero() {
 		took = fmt.Sprintf(" in %.1fs", r.Ended.Sub(r.Started).Seconds())
 	}
+	items := 0
+	for _, h := range r.Held {
+		if h.ByItem {
+			items++
+		}
+	}
+	room := len(r.Held) - items
 	waits := "moves wait"
-	if len(r.Held) == 1 {
+	if room == 1 {
 		waits = "move waits"
 	}
-	return fmt.Sprintf("poll: %s%s, %s, %s, %d %s for room",
-		countOf(r.Probes, "probe"), took, countOf(len(r.Moves), "move"), countOf(len(r.Errors), "error"), len(r.Held), waits)
+	line := fmt.Sprintf("poll: %s%s, %s, %s, %d %s for room",
+		countOf(r.Probes, "probe"), took, countOf(len(r.Moves), "move"), countOf(len(r.Errors), "error"), room, waits)
+	if items > 0 {
+		line += fmt.Sprintf(", %d held by items", items)
+	}
+	return line
 }
 
 func countOf(n int, noun string) string {
