@@ -23,10 +23,10 @@ func RefuseAgentShell(getenv func(string) string, fixture bool) error {
 		return nil
 	}
 	if agent := getenv("ACS_AGENT"); agent != "" {
-		return fmt.Errorf("acs dashboard is for the human; ACS_AGENT is set to %q; to test a dashboard change, run a development build (make build) on a project whose acs.yaml has fixture: true", agent)
+		return fmt.Errorf("the dashboard is for the human; ACS_AGENT is set to %q; to test a dashboard change, run a development build (make build) on a project whose acs.yaml has fixture: true", agent)
 	}
 	if h, _, found := harness.Detect(getenv); found {
-		return fmt.Errorf("acs dashboard is for the human; this shell belongs to a %s session; to test a dashboard change, run a development build (make build) on a project whose acs.yaml has fixture: true", h.Name())
+		return fmt.Errorf("the dashboard is for the human; this shell belongs to a %s session; to test a dashboard change, run a development build (make build) on a project whose acs.yaml has fixture: true", h.Name())
 	}
 	return nil
 }

@@ -75,7 +75,7 @@ func runUp(dir string, args []string) error {
 		return err
 	}
 	if failed > 0 {
-		return fmt.Errorf("acs up: %d of %d failed", failed, len(lines))
+		return fmt.Errorf("%d of %d failed", failed, len(lines))
 	}
 	return nil
 }

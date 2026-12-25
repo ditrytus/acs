@@ -56,3 +56,15 @@ Feature: the text that a command records
     And a file that exists
     When an agent moves "Path" to review with a note that is the lone path of that file
     Then the move is recorded with that note
+
+  Scenario: the refusal of the dashboard to an agent names the command once
+    Given a project
+    When an agent starts the dashboard
+    Then the command is refused and says that the dashboard is for the human
+    And the message names the command once
+
+  Scenario: a failed acs up names the command once
+    Given a project with a session that acs up cannot bring back
+    When the human runs acs up
+    Then the command fails and says how many lines failed
+    And the message names the command once

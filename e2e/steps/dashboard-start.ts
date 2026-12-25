@@ -39,7 +39,25 @@ Then('the start fails and says that the port is taken and how to pick another', 
 });
 
 Then('the message names the command once', async ({ world }) => {
-  expect(world.noted.get('start error')!.split('acs dashboard:').length - 1).toBe(1);
+  // A failed start carries the fixture's own words before what acs printed.
+  const startError = world.noted.get('start error')?.replace(/^acs dashboard exited with \d+: /, '');
+  const message = startError ?? world.noted.get('message')!;
+  const command = `acs ${world.noted.get('command') ?? 'dashboard'}`;
+  expect(message.split(command).length - 1, message).toBe(1);
+});
+
+When('an agent starts the dashboard', async ({ world }) => {
+  // A development build lets an agent start the dashboard of a fixture, so the
+  // step removes the fixture mark.
+  await world.project.unmarkFixture();
+  const { code, stderr } = await world.project.acsAsOutcome('developer', '', 'dashboard');
+  world.noted.set('code', String(code));
+  world.noted.set('message', stderr);
+});
+
+Then('the command is refused and says that the dashboard is for the human', async ({ world }) => {
+  expect(world.noted.get('code')).not.toBe('0');
+  expect(world.noted.get('message')).toContain('dashboard is for the human');
 });
 
 Then('the start fails and says that {int} is not a port and names the range', async ({ world }, port: number) => {

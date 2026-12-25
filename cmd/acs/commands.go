@@ -1848,7 +1848,7 @@ func runProfile(dir string, args []string) error {
 	case "show":
 		return runProfileShow(dir, rest)
 	default:
-		return fmt.Errorf("acs profile: %q is not a known sub-command (known: migrate, show)", sub)
+		return fmt.Errorf("%q is not a known sub-command (known: migrate, show)", sub)
 	}
 }
 
