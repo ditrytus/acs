@@ -1020,6 +1020,20 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.chip').filter({ hasText: label })).toHaveText(label);
   }
 
+  // expectChipTooltip checks the tooltip of the one chip of the list with this
+  // text.
+  async expectChipTooltip(label: string, parts: string[]): Promise<void> {
+    const chip = this.page.locator('.chip.need').filter({ hasText: label });
+    for (const part of parts) await expect(chip).toHaveAttribute('title', new RegExp(part));
+  }
+
+  // expectNoChip checks that the row, which is there, has no chip with this
+  // text.
+  async expectNoChip(taskId: string, label: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+    await expect(this.row(taskId).locator('.chip.need').filter({ hasText: label })).toHaveCount(0);
+  }
+
   async resizeTo(width: number): Promise<void> {
     await this.page.setViewportSize({ width, height: 800 });
   }

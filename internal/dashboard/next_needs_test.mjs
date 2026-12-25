@@ -41,10 +41,18 @@ assert.deepEqual(
 // is gone or that does not wait.
 assert.deepEqual(labels({ sessions: [session("closed"), session("ended"), session("started"), session("waiting", { process_gone: true })] }), []);
 
+// A failed triggered move says the move, the action and what it printed.
+const failed = { on: "merged", to: "done", action: "free-worktree", output: 'action "free-worktree" failed: exit code 1: the worktree has changes' };
+assert.deepEqual(labels({ failed_move: failed }), ["failed move:failed move"]);
+assert.equal(
+  needsOf(task({ status: "human-review", failed_move: failed }), now)[0].title,
+  'human-review -> done (on merged), action free-worktree\naction "free-worktree" failed: exit code 1: the worktree has changes',
+);
+
 // More than one need, in the order of the chips.
 assert.deepEqual(
-  labels({ status: "proposed", category: "todo", owner: "human", open_question: "Which?", open_assumptions: 2, sessions: [session("waiting")] }),
-  ["question:question", "assumption:2 assumptions", "proposal:proposal", "permission:permission"],
+  labels({ status: "proposed", category: "todo", owner: "human", open_question: "Which?", open_assumptions: 2, sessions: [session("waiting")], failed_move: failed }),
+  ["question:question", "assumption:2 assumptions", "proposal:proposal", "permission:permission", "failed move:failed move"],
 );
 // An assumption stays a need of a task that is done.
 assert.deepEqual(labels({ status: "done", category: "done", owner: undefined, open_assumptions: 1 }), ["assumption:1 assumption"]);

@@ -44,7 +44,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
       <div class="l2">
         <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} label=${session.label} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
-          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind}`} title=${n.title || null}>${n.label}</span>`) : null}
+          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind.replace(" ", "-")}`} title=${n.title || null}>${n.label}</span>`) : null}
         </span>
         <span key="relations" class="chips" data-cell="relations">
           ${waitsFor ? html`<span key="waits" class="chip rel">${waitsFor}</span>` : null}

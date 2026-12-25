@@ -333,6 +333,9 @@ type taskListItem struct {
 	// interrupt, because neither list names an interrupt status.
 	Column string `json:"column"`
 
+	// FailedMove is [newFailedMoveView] of the task.
+	FailedMove *failedMoveView `json:"failed_move,omitempty"`
+
 	// OpenableLinks is [openableLinks] of the task's links.
 	OpenableLinks []string `json:"openable_links,omitempty"`
 
@@ -345,6 +348,24 @@ type taskListItem struct {
 	// ShortcutsListed says that the task's status lists its shortcuts, an
 	// empty list included.
 	ShortcutsListed bool `json:"shortcuts_listed,omitempty"`
+}
+
+// A failedMoveView is the triggered move of a task whose action failed, in the
+// list answer: see [board.Task.FailedMove].
+type failedMoveView struct {
+	On     string `json:"on"`
+	To     string `json:"to"`
+	Action string `json:"action"`
+	Output string `json:"output"`
+}
+
+// newFailedMoveView returns the failed move of t, or nil when it has none.
+func newFailedMoveView(t *board.Task) *failedMoveView {
+	f := t.FailedMove()
+	if f == nil {
+		return nil
+	}
+	return &failedMoveView{On: f.On, To: f.To, Action: f.Action, Output: f.Output}
 }
 
 // listsShortcuts reports whether status of w has a list of shortcuts.
