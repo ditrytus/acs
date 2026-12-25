@@ -1180,8 +1180,8 @@ relay:
 
 The relay loads the project again when `acs.yaml` or a file of the profile
 changes. When the `acs` binary is installed again, it restarts itself between
-two passes. It prints each move. It prints an error when a pass has it and the
-pass before did not, so an error that comes back is printed again. A changed
+two passes. It prints each move. It prints an error once while the error repeats
+from pass to pass, and again when it comes back after a pass without it. A changed
 profile that does not agree with the log is such an error: the relay keeps the
 last good one. Read the last pass with `acs poll --last`.
 

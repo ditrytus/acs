@@ -48,8 +48,8 @@ func runRelay(dir string, args []string) error {
 const relayStopGrace = 10 * time.Second
 
 // stopOnSignal calls stop at the first signal, and abandon at the second one
-// or grace after the first. It returns when ended is closed: a pass can hang
-// in an action that no signal stops.
+// or grace after the first, because a pass can hang in an action that no
+// signal stops. It returns with no more calls when ended is closed.
 func stopOnSignal(sigs <-chan os.Signal, ended <-chan struct{}, grace time.Duration, stop, abandon func()) {
 	select {
 	case <-sigs:

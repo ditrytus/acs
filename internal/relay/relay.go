@@ -1,5 +1,5 @@
-// Package relay runs the poll pass for a board with no agent: the one process
-// of a board that `acs relay` starts.
+// Package relay is the process that `acs relay` starts. It runs the poll pass
+// for one board, with no agent.
 package relay
 
 import (
@@ -16,8 +16,8 @@ import (
 
 // Options configures [Run].
 type Options struct {
-	// Out receives a line for each thing that a pass did, and Errors each
-	// distinct error once.
+	// Out receives a line for each move of a pass. Errors receives each error
+	// once while it repeats from pass to pass, and again when it comes back.
 	Out, Errors io.Writer
 
 	// AfterWrite runs after a pass that wrote to the log, with the project as

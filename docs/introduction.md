@@ -108,8 +108,10 @@ needs `acs spawn`.
 A session that has nothing to do ends its turn; that costs nothing,
 because no session polls. The coordinator alone watches the log with one
 background command, `acs wait`, which returns the moment a new event
-lands. A trigger needs no session: `acs relay` runs its probe. This is why ACS needs one, and only one, session that never stops
+lands. This is why ACS needs one, and only one, session that never stops
 watching: everyone else can safely go idle.
+
+A trigger needs no session: `acs relay` runs its probe.
 
 ## Where to read next
 
