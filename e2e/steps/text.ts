@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { readBinaryCommands } from '../support/ci.ts';
+import { parseCommandList, readBinaryCommands } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import type { CliOutcome } from '../support/project.ts';
@@ -126,6 +126,9 @@ Then('acs show says the task has the three notes', async ({ world }) => {
 
 type Command = Awaited<ReturnType<typeof readBinaryCommands>>[number];
 
+/** commandHelp is the command list as the latest "asks acs for its command list" printed it. */
+export const commandHelp = new WeakMap<World, string>();
+
 const commandLists = new WeakMap<World, Command[]>();
 
 function flagsOf(world: World, name: string): string[] {
@@ -149,7 +152,9 @@ async function acceptedFlags(world: World, command: string[]): Promise<string[]>
 }
 
 When('the human asks acs for its command list', async ({ world }) => {
-  commandLists.set(world, await readBinaryCommands());
+  const { stderr } = await world.project.acsOutcome('help');
+  commandHelp.set(world, stderr);
+  commandLists.set(world, parseCommandList(stderr));
 });
 
 Then('the line of {string} names the flag {string}', async ({ world }, command: string, flag: string) => {

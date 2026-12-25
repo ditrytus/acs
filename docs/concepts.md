@@ -301,7 +301,10 @@ the sequence number of the event that opened it. An item of a type with
 open: see [Transitions](#transitions). A move into a `done` status closes each
 open item of the task as withdrawn. `acs item` opens, closes and lists
 items; see the [command reference](command-reference.md#acs-item). The engine names
-one type itself, `assumption`, for its four commands.
+one type itself, `assumption`, for the old assumption events of a log. The root
+profile gives that type the commands `assume`, `ack`, `reject` and `withdraw`.
+A profile [names the commands](profile-reference.md#commands-of-a-profile) of
+its types.
 
 "Needs you" shows a card for each open item whose type says `show: {card:
 true}` and that the human can close. An open item of a type that the profile

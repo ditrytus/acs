@@ -17,7 +17,7 @@ var architectActor = Actor{Name: "architect", Session: "s-arch"}
 func assumed(t *testing.T, p *Project) (string, int) {
 	t.Helper()
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	return task.ID, taskState(t, p, task.ID).Items[0].Seq
@@ -48,7 +48,7 @@ func TestWithdrawClosesTheAssumptionAndKeepsTheReason(t *testing.T) {
 			p := personal(t)
 			id, seq := assumed(t, p)
 
-			if err := p.WithdrawAssumption(c.actor, c.session(id), id, seq, " the plan changed "); err != nil {
+			if err := withdrawAssumption(p, c.actor, c.session(id), id, seq, " the plan changed "); err != nil {
 				t.Fatal(err)
 			}
 
@@ -85,19 +85,19 @@ func TestWithdrawRefuses(t *testing.T) {
 			want: "T-1 has no assumption #999"},
 		{name: "an acknowledged one", actor: developer, note: "x", want: "it was acknowledged",
 			prepare: func(t *testing.T, p *Project, id string, seq int) {
-				if err := p.AckTask(human, id, []int{seq}); err != nil {
+				if err := ackTask(p, human, id, []int{seq}); err != nil {
 					t.Fatal(err)
 				}
 			}},
 		{name: "a rejected one", actor: developer, note: "x", want: "it was rejected",
 			prepare: func(t *testing.T, p *Project, id string, seq int) {
-				if err := p.RejectAssumption(human, id, seq, "no"); err != nil {
+				if err := rejectAssumption(p, human, id, seq, "no"); err != nil {
 					t.Fatal(err)
 				}
 			}},
 		{name: "a withdrawn one", actor: human, note: "x", want: "it was withdrawn",
 			prepare: func(t *testing.T, p *Project, id string, seq int) {
-				if err := p.WithdrawAssumption(developer, id, id, seq, "first"); err != nil {
+				if err := withdrawAssumption(p, developer, id, id, seq, "first"); err != nil {
 					t.Fatal(err)
 				}
 			}},
@@ -114,7 +114,7 @@ func TestWithdrawRefuses(t *testing.T) {
 			}
 			before := len(taskState(t, p, id).events)
 
-			err := p.WithdrawAssumption(c.actor, c.session, id, seq, c.note)
+			err := withdrawAssumption(p, c.actor, c.session, id, seq, c.note)
 
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err = %v, want one with %q", err, c.want)
@@ -130,12 +130,12 @@ func TestOnlyTheHumanWithdrawsTheHumansAssumption(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(human, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, human, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := taskState(t, p, task.ID).Items[0].Seq
 
-	err := p.WithdrawAssumption(developer, task.ID, task.ID, seq, "x")
+	err := withdrawAssumption(p, developer, task.ID, task.ID, seq, "x")
 
 	want := fmt.Sprintf("only a human can withdraw assumption #%d; you are developer on %s", seq, task.ID)
 	if err == nil || !strings.Contains(err.Error(), want) {
@@ -147,20 +147,20 @@ func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	id, first := assumed(t, p)
-	if err := p.AssumeTask(developer, "", id, "assuming B"); err != nil {
+	if err := assumeTask(p, developer, "", id, "assuming B"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.WithdrawAssumption(developer, id, id, first, "out of date"); err != nil {
+	if err := withdrawAssumption(p, developer, id, id, first, "out of date"); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := p.AckTask(human, id, []int{first}); err == nil {
+	if err := ackTask(p, human, id, []int{first}); err == nil {
 		t.Error("a withdrawn assumption was acknowledged")
 	}
-	if err := p.RejectAssumption(human, id, first, "no"); err == nil {
+	if err := rejectAssumption(p, human, id, first, "no"); err == nil {
 		t.Error("a withdrawn assumption was rejected")
 	}
-	if err := p.AckTask(human, id, nil); err != nil {
+	if err := ackTask(p, human, id, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -177,7 +177,7 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	id, seq := assumed(t, p)
-	if err := p.WithdrawAssumption(developer, id, id, seq, "out of date"); err != nil {
+	if err := withdrawAssumption(p, developer, id, id, seq, "out of date"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -248,7 +248,7 @@ func TestAWithdrawalDoesNotEndTheCoordinatorsWait(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	id, seq := assumed(t, p)
-	if err := p.WithdrawAssumption(developer, id, id, seq, "out of date"); err != nil {
+	if err := withdrawAssumption(p, developer, id, id, seq, "out of date"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,7 @@ func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"a default", "another default"} {
-		if err := p.AssumeTask(developer, "", task.ID, text); err != nil {
+		if err := assumeTask(p, developer, "", task.ID, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -53,8 +54,8 @@ func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 
 	for name, run := range map[string]func() error{
 		"answer":   func() error { return runAnswer(root, []string{task.ID, "-"}) },
-		"reject":   func() error { return runReject(root, []string{task.ID, seqs[0], "-"}) },
-		"withdraw": func() error { return runWithdraw(root, []string{task.ID, seqs[1], "-"}) },
+		"reject":   func() error { return runShort("reject")(root, []string{task.ID, seqs[0], "-"}) },
+		"withdraw": func() error { return runShort("withdraw")(root, []string{task.ID, seqs[1], "-"}) },
 	} {
 		if err := run(); err == nil || err.Error() != dashRefusal {
 			t.Errorf("acs %s with - = %v, want %q", name, err, dashRefusal)
@@ -63,10 +64,10 @@ func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 	if err := runAnswer(root, []string{task.ID, file}); err != nil {
 		t.Errorf("acs answer with a lone path: %v", err)
 	}
-	if err := runReject(root, []string{task.ID, seqs[0], file}); err != nil {
+	if err := runShort("reject")(root, []string{task.ID, seqs[0], file}); err != nil {
 		t.Errorf("acs reject with a lone path: %v", err)
 	}
-	if err := runWithdraw(root, []string{task.ID, seqs[1], file}); err != nil {
+	if err := runShort("withdraw")(root, []string{task.ID, seqs[1], file}); err != nil {
 		t.Errorf("acs withdraw with a lone path: %v", err)
 	}
 }
@@ -90,7 +91,7 @@ func TestNoteAssumeAndAskRefuseALonePathOfAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, run := range map[string]func(string, []string) error{"note": runNote, "assume": runAssume, "ask": runAsk} {
+	for name, run := range map[string]func(string, []string) error{"note": runNote, "assume": runShort("assume"), "ask": runAsk} {
 		for _, args := range [][]string{{file}, {"./note.md"}, {"~/note.md"}, {"--file", pathInAFile}} {
 			err := run(root, append([]string{task.ID}, args...))
 			if err == nil || err.Error() != pathRefusal {
@@ -102,5 +103,17 @@ func TestNoteAssumeAndAskRefuseALonePathOfAFile(t *testing.T) {
 		if err := runNote(root, []string{task.ID, text}); err != nil {
 			t.Errorf("acs note %q: %v, want it recorded", text, err)
 		}
+	}
+}
+
+// runShort returns the function of the command name that the profile of the
+// board names.
+func runShort(name string) func(string, []string) error {
+	return func(root string, args []string) error {
+		c, found, err := profileCommand(root, name)
+		if err != nil || !found {
+			return fmt.Errorf("the profile names no command %q: %w", name, err)
+		}
+		return c.run(root, args)
 	}
 }

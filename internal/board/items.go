@@ -271,8 +271,50 @@ func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note 
 	return p.explain(err)
 }
 
-// closeEvent is the event of one close of [Project.CloseItem], after its
-// checks.
+// CloseItems closes, in one write, the items seqs of the type typ on the task
+// id with an outcome, and records note with each. With seqs empty it closes
+// every open item of the type. It is the close of a command that a profile
+// names, so it refuses an item of another type. The actor a, from a session on
+// the task session, must be one that the outcome lets choose it.
+func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outcome, note string) error {
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		t, err := s.Task(id)
+		if err != nil {
+			return nil, err
+		}
+		want := seqs
+		if len(want) == 0 {
+			for _, i := range t.OpenItems() {
+				if i.Type == typ {
+					want = append(want, i.Seq)
+				}
+			}
+			if len(want) == 0 {
+				return nil, fmt.Errorf("%s has no open %s", t.ID, typ)
+			}
+		}
+		var out []eventlog.Event
+		done := map[int]bool{}
+		for _, seq := range want {
+			if done[seq] {
+				continue
+			}
+			done[seq] = true
+			if i := t.Item(seq); i == nil || i.Type != typ {
+				return nil, fmt.Errorf("%s has no %s #%d", t.ID, typ, seq)
+			}
+			e, err := p.closeEvent(actorOnTask{Actor: a, session: session}, t, seq, outcome, strings.TrimSpace(note))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, e)
+		}
+		return out, nil
+	})
+	return p.explain(err)
+}
+
+// closeEvent is the event that closes one item, after its checks.
 func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note string) (eventlog.Event, error) {
 	item := t.Item(seq)
 	if item == nil {

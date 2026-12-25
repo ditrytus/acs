@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -128,29 +129,40 @@ func TestAssumeObeysWhoMayOpen(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	p.Profile.Items[assumptionType].Open.Restrict = profile.Actors{profile.ActorOwner}
-	if err := p.AssumeTask(developer, "OTHER-1", task.ID, "a default"); err == nil {
+	if err := assumeTask(p, developer, "OTHER-1", task.ID, "a default"); err == nil {
 		t.Error("an owner on another task must not assume")
 	}
-	if err := p.AssumeTask(developer, task.ID, task.ID, "a default"); err != nil {
+	if err := assumeTask(p, developer, task.ID, task.ID, "a default"); err != nil {
 		t.Error(err)
 	}
 }
 
-func TestTheShortCommandsUseTheTypeThatLegacyNames(t *testing.T) {
+func TestCloseItemsClosesEachItemOfTheTypeOnce(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	p.Profile.Items["default"] = p.Profile.Items[assumptionType]
-	p.Profile.Legacy = map[string]string{profile.LegacyAssumption: "default"}
+	p.Profile.Items["remark"] = remarkType(profile.ActorAny)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, "", task.ID, "a default"); err != nil {
+	if err := assumeTask(p, developer, "", task.ID, "a default"); err != nil {
 		t.Fatal(err)
 	}
-	item := taskState(t, p, task.ID).Items[0]
-	if item.Type != "default" {
-		t.Errorf("type = %q, want default", item.Type)
+	remark, err := p.OpenItem(developer, "", task.ID, "remark", map[string]string{"text": "a remark"}, false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := p.AckTask(human, task.ID, []int{item.Seq, item.Seq}); err != nil {
+	assumed := taskState(t, p, task.ID).Items[0].Seq
+	err = p.CloseItems(human, "", task.ID, assumptionType, []int{assumed, remark}, outcomeAcknowledge, "")
+	if want := fmt.Sprintf("%s has no assumption #%d", task.ID, remark); err == nil || err.Error() != want {
+		t.Errorf("an item of another type = %v, want %q", err, want)
+	}
+	if got := len(taskState(t, p, task.ID).OpenItems()); got != 2 {
+		t.Errorf("open items = %d after a refused close, want 2", got)
+	}
+	if err := ackTask(p, human, task.ID, []int{assumed, assumed}); err != nil {
 		t.Errorf("ack of a repeated number: %v", err)
+	}
+	err = ackTask(p, human, task.ID, nil)
+	if want := task.ID + " has no open assumption"; err == nil || err.Error() != want {
+		t.Errorf("ack with nothing open = %v, want %q", err, want)
 	}
 }
 
@@ -163,5 +175,17 @@ func TestASavedStateOfAnotherLegacyMapIsNotUsed(t *testing.T) {
 	}
 	if p.sameLegacy(SavedHeader{Legacy: map[string]string{profile.LegacyAssumption: "default"}}) {
 		t.Error("a state of another map must not be used")
+	}
+}
+
+func TestNeedsYouNamesTheTextWhenACloseGivesAnAnswer(t *testing.T) {
+	t.Parallel()
+	typ := remarkType(profile.ActorAny)
+	typ.Response = profile.ItemResponseText
+	outcomes := []string{"seen"}
+	typ.Outcomes = map[string]profile.ItemOutcome{"seen": {Restrict: profile.Actors{profile.ActorHuman}, Command: "reply"}}
+	c := cardItem{Task: &Task{ID: "T-1"}, Item: &Item{Seq: 3}, Type: typ, Outcomes: outcomes}
+	if got, want := c.command(), "acs reply T-1 3 NOTE"; got != want {
+		t.Errorf("command = %q, want %q", got, want)
 	}
 }

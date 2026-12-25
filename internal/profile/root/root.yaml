@@ -18,14 +18,15 @@ items:
     args:
       text: {kind: text, required: true, help: "What you chose, and why it is safe."}
     open:
+      command: assume
       restrict: any
       when: You made a choice that the task does not state and that is cheap to change. Record it and go on.
     response: none
     show: {card: true}
     outcomes:
-      acknowledge: {restrict: human, done: acknowledged}
-      reject:      {restrict: human, note: required, done: rejected}
-      withdraw:    {restrict: [opener, human], note: required, when: The default no longer holds., done: withdrawn}
+      acknowledge: {command: ack, restrict: human, done: acknowledged}
+      reject:      {command: reject, restrict: human, note: required, done: rejected}
+      withdraw:    {command: withdraw, restrict: [opener, human], note: required, when: The default no longer holds., done: withdrawn}
 
 # The shell commands that no agent session runs. A project removes an entry
 # with `NAME: null`, or changes it by its name. A pattern matches one command

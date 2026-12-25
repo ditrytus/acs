@@ -118,7 +118,7 @@ func TestAHoldThatTheTypeLosesAppliesNoMore(t *testing.T) {
 func TestAMoveIntoADoneStatusWithdrawsTheOpenItems(t *testing.T) {
 	t.Parallel()
 	p, id, item := stopProject(t, leaveCurrent)
-	if err := p.AssumeTask(developer, id, id, "a default"); err != nil {
+	if err := assumeTask(p, developer, id, id, "a default"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tryMove(p, human, id, Move{To: "dropped", Force: true}); err != nil {

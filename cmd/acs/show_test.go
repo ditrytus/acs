@@ -541,7 +541,7 @@ func TestRunRejectClosesAnAssumptionAndShowPrintsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(board.Actor{Name: "developer"}, "", task.ID, "assuming A"); err != nil {
+	if err := assumeTask(p, board.Actor{Name: "developer"}, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -550,11 +550,11 @@ func TestRunRejectClosesAnAssumptionAndShowPrintsIt(t *testing.T) {
 	}
 	seq := s.Tasks[task.ID].OpenItems()[0].Seq
 
-	if err := runReject(root, []string{task.ID, strconv.Itoa(seq)}); err == nil {
+	if err := runShort("reject")(root, []string{task.ID, strconv.Itoa(seq)}); err == nil {
 		t.Error("a missing note must be an error")
 	}
 	out, err := captureStdout(t, func() error {
-		return runReject(root, []string{task.ID, strconv.Itoa(seq), "use", "B"})
+		return runShort("reject")(root, []string{task.ID, strconv.Itoa(seq), "use", "B"})
 	})
 	if err != nil {
 		t.Fatal(err)

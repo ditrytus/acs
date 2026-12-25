@@ -40,6 +40,17 @@ func TestValidateItems(t *testing.T) {
 		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"question": "remark"}, "not implemented"},
 		{"legacy names no type", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "gone"}, "not a type"},
 		{"legacy names a type with other outcomes", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "remark"}, `no outcome "acknowledge"`},
+		{"a command", "remark", func(t *ItemType) { t.Open.Command = "remark" }, nil, ""},
+		{"a command of the engine", "remark", func(t *ItemType) { t.Open.Command = "move" }, nil, `items.remark.open.command: "move" is a command of the engine`},
+		{"a command with a space", "remark", func(t *ItemType) { t.Open.Command = "say so" }, nil, "must match"},
+		{"a command named twice", "remark", func(t *ItemType) {
+			t.Open.Command = "seen"
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Command: "seen"}}
+		}, nil, `the command "seen" is named twice`},
+		{"a flag of the engine", "remark", func(t *ItemType) { t.Open.Flag = "blocked-by" }, nil, `"blocked-by" is a flag of the engine`},
+		{"a flag of an outcome", "remark", func(t *ItemType) {
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Flag: "saw"}}
+		}, nil, "not implemented"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

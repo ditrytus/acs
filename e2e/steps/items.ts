@@ -6,6 +6,7 @@ import type { World } from '../support/fixtures.ts';
 import { outcomeOf } from '../support/project.ts';
 import { addArchitect, firstText } from './assumptions.ts';
 import { checkOutcome } from './check.ts';
+import { commandHelp } from './text.ts';
 import { appendEvents, created } from './log.ts';
 
 const openText = 'the old default holds';
@@ -278,9 +279,7 @@ Then('the check fails and names the type and the command {string}', async ({ wor
 });
 
 Then('the list names {string}, {string}, {string} and {string} as commands of the profile', async ({ world }, first: string, second: string, third: string, fourth: string) => {
-  const list = await world.project.acsOutcome('--help');
-  expect(list.code).toBe(0);
-  const [engine, profile] = list.stderr.split('Commands of the profile:');
+  const [engine, profile] = commandHelp.get(world)!.split('Commands of the profile:');
   for (const name of [first, second, third, fourth]) {
     expect(profile).toContain(`acs ${name} ID`);
     expect(engine).not.toContain(`acs ${name} ID`);

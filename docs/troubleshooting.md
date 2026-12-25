@@ -264,15 +264,16 @@ The dashboard's button that shows the window of a session (see [Jump to a window
 | `the note is empty` | `acs note` was called with no text. | Give the note some text. |
 | `link kind "KIND" must be a lower-case word matching PATTERN` | `acs link`'s `KIND` is not a bare lower-case word (letters, digits and hyphens, starting with a letter). | Use a word like that, for example `pr`. |
 | `the link has no URL` | `acs link` was called with no URL. | Give the link a URL. |
-| `only a human can acknowledge an assumption; you are ACTOR` | `acs ack` is human only. | Ask a human to run it. |
+| `only a human can acknowledge assumption #N; you are ACTOR` | `acs ack` is human only. | Ask a human to run it. |
 | `TASK has no open assumption` | `acs ack ID`, with no `SEQ`, found no open assumption on the task. | Nothing to acknowledge; check `acs show ID`. |
-| `TASK has no open assumption #N` | `acs ack ID N` named a sequence that is not an open assumption on the task. | Check `acs show ID` for the open ones. |
 | `only a TYPE session on TASK or for the project, or a human, can withdraw assumption #N; you are ACTOR` | The caller did not record the assumption, or its session is on another task. | Leave it to the agent type that recorded it, or to the human. |
 | `only a human can withdraw assumption #N; you are ACTOR` | The human recorded the assumption. | Ask the human. |
-| `assumption #N of TASK is not open: it was STATE` | `acs withdraw` named an assumption that is acknowledged, rejected or withdrawn. | Nothing to withdraw. |
-| `TASK has no assumption #N` | `acs withdraw` named a sequence that is not an assumption of the task. | Check `acs show ID` for the sequence numbers. |
+| `assumption #N of TASK is not open: it was STATE` | `acs ack`, `reject` or `withdraw` named an assumption that is already closed. | Nothing to close; check `acs show ID`. |
+| `TASK has no assumption #N` | `acs ack`, `reject` or `withdraw` named a sequence that is not an assumption of the task. | Check `acs show ID` for the sequence numbers. |
 | `the log holds old assumption events, and the profile names no type of items for them` | An earlier version wrote assumptions to the log, and the profile has no [`legacy:`](profile-reference.md#legacy) map for them. | Add `legacy: {assumption: assumption}` to the profile. |
 | `the profile has no type of items "TYPE"` | `acs item open` or `acs item help` named a type that the profile does not declare. | Run `acs item help` for the types. |
+| `the command "NAME" is not known`, for a command of a profile | The profile of the board does not name it, or there is no board here. | Run `acs --help`, and set `-C` or `ACS_BOARD`. |
+| `items.TYPE.PART.command: "NAME" is a command of the engine` | A `command:` in the profile is the name of a command of acs. | Choose another name. |
 | `TASK has no item #N` | `acs item close` named an item that the task does not have. | Run `acs item list ID`. |
 | `only WHO can OUTCOME TYPE #N; you are ACTOR` | The outcome's `restrict` does not name the caller. | Leave it to an actor that it names. |
 

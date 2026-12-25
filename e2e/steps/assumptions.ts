@@ -102,7 +102,7 @@ Then('the command is refused and says that the assumption was acknowledged', asy
 Then('the command is refused and asks for the reason', async ({ world }) => {
   expectRefusal(world, 'acs withdraw ID SEQ [--file F] NOTE');
   outcomes.set(world, await world.project.acsAsOutcome('architect', world.current, ...withdrawal(world, ' ')));
-  expectRefusal(world, 'the withdrawal needs a note that says why');
+  expectRefusal(world, 'the outcome "withdraw" needs a note that says why');
 });
 
 Then('the assumption is still open', async ({ world }) => {
