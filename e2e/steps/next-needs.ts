@@ -99,3 +99,31 @@ Then(
     await world.next.expectCount('needs', third, c);
   },
 );
+
+Then('the row of {string} has the orange edge and the chips {string} and {string}', async ({ world }, title: string, first: string, second: string) => {
+  const id = world.tasks.get(title)!;
+  await world.next.expectOrangeEdge(id);
+  await world.next.expectChips(id, [first, second]);
+});
+
+Then('the tooltip of the chip {string} names the move, the action and {string}', async ({ world }, chip: string, output: string) => {
+  await world.next.expectChipTooltip(chip, ['human-review -> in-development', 'free-worktree', output]);
+});
+
+Then('the Needs you block lists "failed move" with the count {int} and "nothing" with the count {int}', async ({ world }, failed: number, nothing: number) => {
+  await world.next.expectCount('needs', 'failed move', failed);
+  await world.next.expectCount('needs', 'nothing', nothing);
+});
+
+When('the human opens the view {string} of the new dashboard', async ({ world }, name: string) => {
+  await world.next.open(await world.dashboardUrl());
+  await world.next.openView(name);
+});
+
+Then('the badge counts {int}', async ({ world }, count: number) => {
+  await world.next.expectBadge(count);
+});
+
+Then('the row of {string} has no chip {string}', async ({ world }, title: string, chip: string) => {
+  await world.next.expectNoChip(world.tasks.get(title)!, chip);
+});

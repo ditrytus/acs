@@ -58,6 +58,39 @@ Feature: what needs the human on the new dashboard
     And the row of "Asked" is the same element as before
     And the row of "Quiet" is the same element as before
 
+  Scenario: a failed triggered move is marked
+    Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    And a task "Quiet" in development
+    And the board is polled
+    When the human opens the new dashboard
+    Then the row of "First" has the orange edge and the chips "review" and "failed move"
+    And the tooltip of the chip "failed move" names the move, the action and "the worktree has changes"
+    And the row of "Quiet" has no orange edge and no chip of a need
+
+  Scenario: the Needs you block counts a failed move
+    Given a task "First" in development whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    And a task "Quiet" in development
+    And the board is polled
+    When the human opens the new dashboard
+    Then the Needs you block lists "failed move" with the count 1 and "nothing" with the count 1
+
+  Scenario: the Needs you view shows a task whose only need is a failed move
+    Given a task "First" in development whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    And a task "Quiet" in development
+    And the board is polled
+    When the human opens the view "Needs you" of the new dashboard
+    Then the list shows "First" and not "Quiet"
+    And the badge counts 1
+
+  Scenario: a failed move that is made leaves no chip
+    Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"
+    And the board is polled
+    And the new dashboard is open
+    And the row of "First" has the chip "failed move"
+    When the action starts to pass
+    And the board is polled
+    Then the row of "First" has no chip "failed move"
+
   Scenario: Needs you says that the saved state is switched off
     Given a board whose saved state is switched off
     When the human opens the new dashboard
