@@ -1027,11 +1027,11 @@ reading the log for `--settle DURATION` more (20 seconds by default),
 so that a burst of events — a check, a link, a move, and a stopped
 session, all from one hand-over — lands in one printed batch instead
 of several. `--settle 0` turns this off: `acs wait` then prints as
-soon as it finds one waking event, with nothing more collected. A run
-that gets no waking event at all still cannot collect forever: 50
-events of other actors, or 30 minutes since the first of them, also
-ends the wait and prints what came in, the caller's own events
-included. The events of the caller alone never end the wait.
+soon as it finds one waking event, with nothing more collected. With
+no waking event, 50 events of other actors, or 30 minutes since the
+first of them, also end the wait, and it prints what came in, the
+caller's own events included. The events of the caller alone never
+end the wait.
 
 `acs wait` also compares the [saved state](durability.md#the-saved-state) with
 the state that it holds, about once a minute, and decodes no event of the log

@@ -268,6 +268,10 @@ Given('a board on which the coordinator wrote as many quiet events as the limit 
 });
 
 When("the time of the quiet limit passes on the test's clock", async ({ world }) => {
+  // A turn traces before it takes the time of the first event, so only the
+  // second trace shows that the first turn has that time.
+  await untilTurns(world, 2);
+  expect(waits.get(world)!.ended, 'the wait ended before the time passed').toBe(false);
   await writeFile(clocks.get(world)!, '31m');
 });
 

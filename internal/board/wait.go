@@ -105,10 +105,11 @@ type WaitResult struct {
 // With [WaitOptions.Settle] positive, Wait does not return on the first
 // waking event it finds: it keeps reading the log until Settle has passed
 // since that first one, then returns with every event since the start
-// point, waking and quiet alike, in one batch. A quiet stream that never
-// gets a waking event still cannot grow forever: [maxQuietBacklog] events of
-// actors other than a, or [maxQuietBacklogAge] since the first of them, ends
-// the wait the same way. The events of a alone never end it. With Settle zero (the type's own default), a waking event ends the
+// point, waking and quiet alike, in one batch. With no waking event,
+// [maxQuietBacklog] events of actors other than a, or [maxQuietBacklogAge]
+// since the first of them, also end the wait, and it returns every event
+// since the start point. Events that a itself wrote never end it by these
+// limits. With Settle zero (the type's own default), a waking event ends the
 // wait at once, as if there were no settling at all: a match already in the
 // log when Wait starts ends the wait immediately, exactly as it always has.
 //

@@ -601,14 +601,19 @@ func TestWaitEndsOnMaxQuietBacklogAge(t *testing.T) {
 // count from the events of another actor.
 func TestWaitQuietLimitsCountOnlyOtherActors(t *testing.T) {
 	t.Parallel()
+	// A clock that gains the whole age at each read passes that limit in the
+	// first turn of a wait. A clock with no step never passes it, so only the
+	// limit of events can end the wait.
 	for _, tc := range []struct {
 		name        string
 		own, others int
+		step        time.Duration
 		ends        bool
 	}{
-		{name: "one event of the caller, past the age", own: 1},
+		{name: "one event of the caller, past the age", own: 1, step: maxQuietBacklogAge},
 		{name: "the limit of events of the caller", own: maxQuietBacklog},
-		{name: "the caller's events do not fill the limit of another's", own: maxQuietBacklog, others: 1, ends: true},
+		{name: "the caller's events do not fill the limit of another's", own: maxQuietBacklog, others: 1},
+		{name: "another's event past the age, among the caller's", own: maxQuietBacklog, others: 1, step: maxQuietBacklogAge, ends: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -625,11 +630,15 @@ func TestWaitQuietLimitsCountOnlyOtherActors(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			p.now = (&stepClock{t: time.Now(), step: time.Minute}).now
+			p.now = (&stepClock{t: time.Now(), step: tc.step}).now
 
-			// The clock gains a minute at each read, so a wait with a limit
-			// that the caller's events start ends long before the timeout.
-			res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: time.Millisecond, Settle: time.Hour, Timeout: 500 * time.Millisecond})
+			// A wait that must go on ends only by its timeout. A wait that
+			// must end does so long before hangLimit.
+			timeout := 500 * time.Millisecond
+			if tc.ends {
+				timeout = hangLimit
+			}
+			res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: time.Hour, Timeout: timeout})
 			if err != nil {
 				t.Fatal(err)
 			}
