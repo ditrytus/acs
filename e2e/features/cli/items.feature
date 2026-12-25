@@ -135,3 +135,8 @@ Feature: an item is what is open on a task
     Given a fixture profile with an outcome that routes to the role "auditor", which the profile does not have
     When the human checks the project
     Then the check fails and names the outcome and the role
+
+  Scenario: a say with a line break does not split the pointer
+    Given a fixture profile with an outcome whose say has two lines
+    When the human checks the project
+    Then the check fails and names the outcome and the say

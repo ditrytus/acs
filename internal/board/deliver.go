@@ -42,11 +42,11 @@ func (d ItemDelivered) describe(subject string) string {
 	role := cmp.Or(d.Role, d.To)
 	switch {
 	case d.Result == resultDelivered:
-		return fmt.Sprintf("delivered the pointer to #%d of **%s** to the %s", d.Item, subject, role)
+		return fmt.Sprintf("delivered the pointer to #%d on **%s** to the %s", d.Item, subject, role)
 	case d.settled():
-		return fmt.Sprintf("sent no pointer to #%d of **%s** to the %s (%s)", d.Item, subject, role, strings.TrimPrefix(d.Result, resultSkipped))
+		return fmt.Sprintf("sent no pointer to #%d on **%s** to the %s (%s)", d.Item, subject, role, strings.TrimPrefix(d.Result, resultSkipped))
 	}
-	return fmt.Sprintf("could not deliver the pointer to #%d of **%s** to the %s: %s", d.Item, subject, role, d.Result)
+	return fmt.Sprintf("could not deliver the pointer to #%d on **%s** to the %s: %s", d.Item, subject, role, d.Result)
 }
 
 // failedDelivery reports whether e is an item.delivered event of a failed
@@ -286,7 +286,9 @@ func (p *Project) subjectOf(role string, t *Task) string {
 // pointer is the text that a recipient gets: the task, the item, the outcome
 // and say. The note of the close stays on the board.
 func (p *Project) pointer(t *Task, item *Item, say string) string {
-	head := fmt.Sprintf("%s: %s #%d %s", t.ID, item.Type, item.Seq, p.ItemState(item))
+	// The profile holds each text to one line, but for the space around it.
+	say = strings.TrimSpace(say)
+	head := fmt.Sprintf("%s: %s #%d %s", t.ID, item.Type, item.Seq, strings.TrimSpace(p.ItemState(item)))
 	if say == "" {
 		return fmt.Sprintf("%s: read acs show %s", head, t.ID)
 	}

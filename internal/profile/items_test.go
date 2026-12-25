@@ -49,6 +49,13 @@ func TestValidateItems(t *testing.T) {
 		{"a route with no to", "remark", route(ItemRoute{}), nil, "has no to"},
 		{"a route to twice", "remark", route(ItemRoute{To: ActorOwner}, ItemRoute{To: ActorOwner}), nil, "there twice"},
 		{"a route with an unknown else", "remark", route(ItemRoute{To: ActorOpener, Else: "nobody"}), nil, `else "nobody"`},
+		{"a say of two lines", "remark", route(ItemRoute{To: ActorOwner, Say: "one\ntwo"}), nil, "must be one line"},
+		{"a say with the characters of an Enter", "remark", route(ItemRoute{To: ActorOwner, Say: `one\ntwo`}), nil, "must be one line"},
+		{"a say with a tab", "remark", route(ItemRoute{To: ActorOwner, Say: "one\ttwo"}), nil, "must be one line"},
+		{"a say of a block with one line", "remark", route(ItemRoute{To: ActorOwner, Say: "one\n"}), nil, ""},
+		{"a done word of two lines", "remark", func(t *ItemType) {
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Done: "one\ntwo"}}
+		}, nil, "must be one line"},
 		{"the root's own entry", "remark", route(rootEntry), nil, ""},
 		{"legacy names a type with other outcomes", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "remark"}, `no outcome "acknowledge"`},
 		{"a command", "remark", func(t *ItemType) { t.Open.Command = "remark" }, nil, ""},

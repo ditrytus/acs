@@ -92,3 +92,22 @@ Then('the check fails and names the outcome and the role', async ({ world }) => 
   expect(outcome.stdout + outcome.stderr).toContain('items.assumption.outcomes.reject.route');
   expect(outcome.stdout + outcome.stderr).toContain('"auditor"');
 });
+
+Given('a fixture profile with an outcome whose say has two lines', async ({ world }) => {
+  await world.project.addToProfile(`items:
+  assumption:
+    outcomes:
+      reject:
+        route:
+          - to: opener
+            say: |-
+              The human rejected this default.
+              Read the note.
+`);
+});
+
+Then('the check fails and names the outcome and the say', async ({ world }) => {
+  const outcome = checkOutcome(world);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stdout + outcome.stderr).toContain('items.assumption.outcomes.reject.route: say');
+});

@@ -750,9 +750,10 @@ func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members 
 }
 
 // spawnLockPath returns the path of the advisory lock file of id and agent. For
-// an agent type, it serializes every attempt to spawn that session of task id: [Project.Spawn] and
-// [Project.agentSpawnAction] share it, so that two calls at the same moment
-// cannot both decide that no live session exists and both start one.
+// an agent type, it serializes every attempt to spawn that session of task id:
+// [Project.Spawn] and [Project.agentSpawnAction] share it, so that two calls at
+// the same moment cannot both decide that no live session exists and both start
+// one.
 func spawnLockPath(root, id, agent string) string {
 	return filepath.Join(root, PromptDir, "spawn-"+id+"-"+agent+".lock")
 }

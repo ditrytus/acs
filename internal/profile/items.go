@@ -343,10 +343,24 @@ func (p *Profile) validateRoute(add func(string, ...any), where string, route, b
 			add("%s: to %q is there twice", where, r.To)
 		}
 		seen[r.To] = true
+		if !oneLine(r.Say) {
+			add("%s: say %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, r.Say)
+		}
 		if r.Else != "" && !known(r.Else) && !slices.Contains(builtin, r) {
 			add("%s: else %q is not an agent type, opener or owner", where, r.Else)
 		}
 	}
+}
+
+// keys are what a backend types as a key and not as text: the characters
+// themselves, and the two characters that name one of them.
+var keys = []string{"\n", "\r", "\t", `\n`, `\r`, `\t`}
+
+// oneLine reports whether text, without the space around it, can be typed into
+// a session as one prompt.
+func oneLine(text string) bool {
+	text = strings.TrimSpace(text)
+	return !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(text, k) })
 }
 
 // validateItems checks the item types and the legacy map.
@@ -454,6 +468,9 @@ func (p *Profile) validateItems() []error {
 			roles(where, o.Roles)
 			names(where, name, o.Command, o.Flag)
 			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
+			if !oneLine(o.Done) {
+				add("%s: done %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, o.Done)
+			}
 			if o.Note != "" && o.Note != ItemNoteRequired {
 				add("%s: note %q is not known (known: %s)", where, o.Note, ItemNoteRequired)
 			}

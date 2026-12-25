@@ -273,9 +273,9 @@ func checkItemArgs(typ string, it *profile.ItemType, args map[string]string) err
 
 // CloseItem closes the open item seq of the task id with an outcome of its
 // type, records note with it and gives the pointers of the outcome's route. The
-// actor a, from a session on the task
-// session, must be one that the outcome lets choose it. Only a human can close
-// an item whose type the profile does not have, with any outcome.
+// actor a, from a session on the task session, must be one that the outcome
+// lets choose it. Only a human can close an item whose type the profile does
+// not have, with any outcome.
 func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note string) error {
 	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
@@ -295,8 +295,9 @@ func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note 
 // CloseItems closes, in one write, the items seqs of the type typ on the task
 // id with an outcome, and records note with each. With seqs empty it closes
 // every open item of the type. It gives the pointers of the outcome's route. It
-// is the close of a command that a profile names, so it refuses an item of another type. The actor a, from a session on
-// the task session, must be one that the outcome lets choose it.
+// is the close of a command that a profile names, so it refuses an item of
+// another type. The actor a, from a session on the task session, must be one
+// that the outcome lets choose it.
 func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outcome, note string) error {
 	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)

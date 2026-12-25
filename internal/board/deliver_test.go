@@ -360,3 +360,20 @@ func TestABuildThatMayNotWriteSendsNothing(t *testing.T) {
 		t.Errorf("errors = %v, typed = %v, want a refusal and nothing typed", errs, f.b.wakeCalled)
 	}
 }
+
+// A block scalar of YAML ends with a line break, which is not part of the
+// pointer.
+func TestThePointerIsOneLine(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.p.Profile.Items["assumption"].Outcomes["reject"] = profile.ItemOutcome{
+		Restrict: profile.Actors{profile.ActorHuman}, Done: "refused\n",
+		Route: []profile.ItemRoute{{To: profile.ActorOpener, Say: "Read the note.\n"}},
+	}
+	f.session(t, "developer", f.task, "workspace:1", 4242)
+	f.reject(t)
+	want := f.task + ": assumption #" + strconv.Itoa(f.item) + " refused: Read the note. Read acs show " + f.task
+	if got := f.typed["workspace:1"]; !slices.Equal(got, []string{want}) {
+		t.Errorf("typed = %q, want %q", got, want)
+	}
+}
