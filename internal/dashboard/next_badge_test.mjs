@@ -6,7 +6,7 @@ import { createBadge } from "./next/badge.js";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
 const quiet = { id: "T-1", status: "in-development", category: "active", owner: "developer" };
-const asked = { ...quiet, id: "T-2", open_question: "Which port?", open_assumptions: 2 };
+const asked = { ...quiet, id: "T-2", open_question: "Which port?", open_items: [{ type: "assumption", count: 2 }] };
 const offered = { ...quiet, id: "T-3", status: "proposed", owner: "human" };
 
 function browser() {

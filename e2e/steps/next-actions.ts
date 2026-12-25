@@ -481,8 +481,7 @@ Given('a task {string} with a question, and a server whose answer does not come 
 Given('a task {string} with an assumption, and a server whose answer does not come yet', async ({ world }, title: string) => {
   const id = await developing(world, title);
   await world.project.acsAs('developer', id, 'assume', id, 'Blue will do.');
-  await world.next.holdWrites('ack');
-  await world.next.holdWrites('reject');
+  await world.next.holdWrites('items/[^/]+/close');
 });
 
 Given('the human asks the browser for less motion', async ({ world }) => {

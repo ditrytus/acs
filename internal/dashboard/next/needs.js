@@ -1,8 +1,10 @@
 // What a task needs from the human. Nothing here touches the page.
 import { MARKS, OVER, sessionKind } from "./row.js";
 
-// The kinds of needs, in the order of the chips of a row.
-export const NEED_KINDS = ["question", "assumption", "proposal", "review", "blocked", "permission", "failed move"];
+// needKinds returns the kinds of needs, in the order of the chips of a row.
+// Each type of items that a card shows is a kind of its own; types are the
+// names of those types.
+export const needKinds = (types) => ["question", ...types, "proposal", "review", "blocked", "permission", "failed move"];
 
 // The statuses of the human with a kind of their own; every other one is a
 // review.
@@ -21,14 +23,13 @@ export const waitingSessions = (task, now, lost) =>
   lost ? [] : (task.sessions || []).filter((s) => !OVER.has(s.state) && sessionKind(s, now) === "waiting");
 
 // needsOf returns what task needs from the human at the time now, at most one
-// need of each kind, in the order of [NEED_KINDS]. A need has its kind, the
+// need of each kind, in the order of [needKinds]. A need has its kind, the
 // label of its chip and the chip's tooltip, which can be "". lost says that the
 // board does not answer.
 export function needsOf(task, now, lost) {
   const needs = [];
   if (task.open_question) needs.push(need("question", "question", task.open_question));
-  const open = task.open_assumptions;
-  if (open) needs.push(need("assumption", `${open} ${open === 1 ? "assumption" : "assumptions"}`));
+  for (const { type, count } of task.open_items || []) needs.push(need(type, `${count} ${type}${count === 1 ? "" : "s"}`));
   const own = statusNeed(task);
   if (own) needs.push(need(own));
   const waiting = waitingSessions(task, now, lost);

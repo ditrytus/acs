@@ -155,7 +155,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	assume := func(actor board.Actor, id, text string) {
 		t.Helper()
 		tick()
-		if err := p.AssumeTask(actor, id, text); err != nil {
+		if err := p.AssumeTask(actor, "", id, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -242,7 +242,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	move(coordinator, richTitle.ID, "in-progress")
 	hook(developer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-1", Cwd: root})
 	note(developer1, richTitle.ID, "wiring the event stream")
-	// A URL here also renders as a link in the task.assumed summary of the
+	// A URL here also renders as a link in the item.opened summary of the
 	// history, not only on the card of the assumption.
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
 

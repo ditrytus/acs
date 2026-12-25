@@ -36,7 +36,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "transitions":
 			out.WriteString(showTransitionsSection(p, s, t, a, aerr, paint))
 		case "history":
-			section, err := showHistorySection(t, describe, paint)
+			section, err := showHistorySection(p, t, describe, paint)
 			if err != nil {
 				return err
 			}
@@ -379,7 +379,7 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 
 // showHistorySection is one dimmed line for each event of the task, in
 // the format [board.Describe] or [board.DescribeFull] gives it.
-func showHistorySection(t *board.Task, describe func(eventlog.Event) string, paint painter) (string, error) {
+func showHistorySection(p *board.Project, t *board.Task, describe func(eventlog.Event) string, paint painter) (string, error) {
 	events, err := t.Events()
 	if err != nil {
 		return "", err
@@ -388,18 +388,14 @@ func showHistorySection(t *board.Task, describe func(eventlog.Event) string, pai
 	b.WriteString("\nhistory:\n")
 	for _, e := range events {
 		line := describe(e)
-		if e.ShortType() == board.TypeTaskAssumed {
-			line += " (" + assumptionState(t.Assumption(e.Seq())) + ")"
+		// An item's id is the sequence number of the event that opened it.
+		item := t.Item(e.Seq())
+		if item != nil {
+			line += " (" + p.HistoryState(item) + ")"
 		}
 		fmt.Fprintln(&b, paint.paint(ansiDim, "  "+line))
-		if e.ShortType() == board.TypeTaskAssumed {
-			a := t.Assumption(e.Seq())
-			switch {
-			case a != nil && a.Rejected:
-				fmt.Fprintln(&b, paint.paint(ansiDim, "       rejected by human: "+a.Note))
-			case a != nil && a.Withdrawn:
-				fmt.Fprintln(&b, paint.paint(ansiDim, "       withdrawn by "+a.WithdrawnBy+": "+a.Note))
-			}
+		if item != nil && !item.Open() && item.Note != "" {
+			fmt.Fprintln(&b, paint.paint(ansiDim, "       "+p.ItemState(item)+" by "+item.ClosedBy+": "+item.Note))
 		}
 	}
 	return b.String(), nil

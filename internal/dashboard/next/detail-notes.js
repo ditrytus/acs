@@ -1,4 +1,4 @@
-// The Notes tab of the detail: the notes, questions, answers and assumptions
+// The Notes tab of the detail: the notes, questions, answers and items
 // of the task and the notes of its moves, newest first.
 
 import { h } from "preact";
@@ -10,18 +10,14 @@ import { formatAge } from "./row.js";
 
 const html = htm.bind(h);
 
-// The heading of the note that rejected or withdrew an assumption, by the state
-// of the assumption.
-const CLOSED = { rejected: "Rejected", withdrawn: "Withdrawn" };
-
-// Note is one item. opened holds the items that the human opened.
+// Note is one entry. opened holds the entries that the human opened.
 function Note({ note, now, opened }) {
   const text = useRef(null);
   const [long, setLong] = useState(false);
   const [, setDrawn] = useState(0);
   const open = opened.has(note.sequence);
   useLayoutEffect(() => {
-    // An open item is not clipped, so it keeps its button.
+    // An open entry is not clipped, so it keeps its button.
     const measure = () => {
       if (!opened.has(note.sequence)) setLong(text.current.scrollHeight > text.current.clientHeight);
     };
@@ -47,9 +43,9 @@ function Note({ note, now, opened }) {
       : null}
     <${Markdown} box=${text} name=${`n-text${open ? "" : " clip"}`} html=${note.html} />
     ${long || open ? html`<button type="button" class="n-more" aria-expanded=${String(open)} onClick=${toggle}>${open ? "Show less" : "Show all"}</button>` : null}
-    ${CLOSED[note.state]
+    ${note.reason_html
       ? html`<div class="n-why">
-          <b>${CLOSED[note.state]}${note.closed_by ? ` by ${note.closed_by}` : ""}</b>
+          <b>${note.state.charAt(0).toUpperCase() + note.state.slice(1)}${note.closed_by ? ` by ${note.closed_by}` : ""}</b>
           <${Markdown} html=${note.reason_html} />
         </div>`
       : null}

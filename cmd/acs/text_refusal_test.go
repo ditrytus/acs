@@ -26,7 +26,7 @@ func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"a default", "another default"} {
-		if err := p.AssumeTask(developer, task.ID, text); err != nil {
+		if err := p.AssumeTask(developer, "", task.ID, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -36,7 +36,7 @@ func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 	}
 	var seqs []string
 	for _, e := range mustEvents(t, state) {
-		if e.ShortType() == board.TypeTaskAssumed {
+		if e.ShortType() == board.TypeItemOpened {
 			seqs = append(seqs, e.Sequence)
 		}
 	}

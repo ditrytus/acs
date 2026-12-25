@@ -183,7 +183,7 @@ const RETRY = 2000;
 // after profileChanged, and when a task of the last show has a status that they
 // do not have, with the signal that can stop the request. again asks for a later
 // call of read, after one that failed.
-export function createColumn({ column, button, taskTypes, needsLine = () => "", onChange, onText, onRead, again, onFilter }) {
+export function createColumn({ column, button, taskTypes, cardTypes, needsLine = () => "", onChange, onText, onRead, again, onFilter }) {
   const state = restore();
   let workflows = [];
   let stale = true;
@@ -355,7 +355,7 @@ export function createColumn({ column, button, taskTypes, needsLine = () => "", 
     // returns the view of no filter.
     show(tasks, now, above, everywhere) {
       statuses = tasks.map((t) => `${t.workflow}/${t.status}`);
-      const view = columnView(tasks, state.filters, { workflows, taskTypes: taskTypes() }, now);
+      const view = columnView(tasks, state.filters, { workflows, taskTypes: taskTypes(), cardTypes: cardTypes() }, now);
       const { blocks } = view;
       texts = keptTexts(texts, blocks, state.folded);
       column.classList.toggle("everywhere", everywhere);
@@ -376,7 +376,7 @@ export function createColumn({ column, button, taskTypes, needsLine = () => "", 
           column,
         ),
       );
-      return everywhere ? columnView(tasks, {}, { workflows, taskTypes: taskTypes() }, now) : view;
+      return everywhere ? columnView(tasks, {}, { workflows, taskTypes: taskTypes(), cardTypes: cardTypes() }, now) : view;
     },
   };
 }

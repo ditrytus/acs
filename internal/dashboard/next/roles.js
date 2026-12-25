@@ -80,6 +80,7 @@ export function createRoles({ element, fetch }) {
     savedStateOff: () => project?.saved_state_off || "",
     emoji: () => project?.emoji || "",
     taskTypes: () => (project?.task_types || []).map((t) => t.type),
+    cardTypes: () => project?.card_types || [],
     show(now, lost) {
       render(html`<${Roles} roles=${rolesOf(project, now, lost)} />`, element);
     },

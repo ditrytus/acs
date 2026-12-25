@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // injectEvent appends one event straight to the log, bypassing every
@@ -133,6 +134,7 @@ func TestClassifyEventTable(t *testing.T) {
 	setup := func(t *testing.T, c wakingCase) (p *Project, subject string) {
 		t.Helper()
 		p = personal(t)
+		p.Profile.Legacy = legacyAssumptions
 		if c.status == "" {
 			return p, ""
 		}
@@ -767,4 +769,29 @@ func TestClassifyEventUsesOnlyTheMergedProfile(t *testing.T) {
 			t.Error("matched = true, want false: zorp-blocked is not owned by zorp, whatever the engine hardcodes it would have to know that name to get this right")
 		}
 	})
+}
+
+func TestAnItemClosedWakesOnlyForAnObjection(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		outcome string
+		want    bool
+	}{{outcomeAcknowledge, false}, {outcomeWithdraw, false}, {outcomeReject, true}} {
+		t.Run(tc.outcome, func(t *testing.T) {
+			t.Parallel()
+			p := personal(t)
+			id, seq := assumed(t, p)
+			if err := p.CloseItem(human, "", id, seq, tc.outcome, "why"); err != nil {
+				t.Fatal(err)
+			}
+			s := mustState(t, p)
+			events, err := s.Tasks[id].Events()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := unwrap(p.classifyEvent(s, events[len(events)-1], profile.ActorCoordinator)); got != tc.want {
+				t.Errorf("waking = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }

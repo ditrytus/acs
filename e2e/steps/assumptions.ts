@@ -10,15 +10,20 @@ const outcomes = new WeakMap<World, CliOutcome>();
 export const firstText = 'the port is free';
 const secondText = 'the schema is unchanged';
 
-// assumeAsArchitect adds the architect, which the e2e profile does not have,
-// and records one assumption of its own for each text.
-async function assumeAsArchitect(world: World, title: string, ...texts: string[]): Promise<string[]> {
+// addArchitect adds the architect, which the e2e profile does not have.
+export async function addArchitect(world: World): Promise<void> {
   await world.project.replaceInProfile('agents:\n', 'agents:\n  architect:   {model: sonnet, scope: project}\n');
+}
+
+// assumeAsArchitect adds the architect and records one assumption of its own
+// for each text.
+async function assumeAsArchitect(world: World, title: string, ...texts: string[]): Promise<string[]> {
+  await addArchitect(world);
   const id = await world.project.createTask(title);
   world.remember(title, id);
   for (const text of texts) await world.project.acsAs('architect', id, 'assume', id, text);
   const sequences = (await world.project.history(id))
-    .filter((event) => event.type.endsWith('task.assumed'))
+    .filter((event) => event.type.endsWith('item.opened'))
     .map((event) => event.sequence);
   world.noted.set('assumption', sequences[0]);
   return sequences;
@@ -66,7 +71,7 @@ const shown = async (world: World) => (await world.project.acs('show', world.cur
 // assumptionLine is the history line of `acs show` that records the
 // assumption with the given text.
 const assumptionLine = async (world: World, text: string) =>
-  (await shown(world)).split('\n').find((line) => line.includes('assumed on') && line.includes(text))!;
+  (await shown(world)).split('\n').find((line) => line.includes('opened assumption on') && line.includes(text))!;
 
 Then('the task shows the assumption as withdrawn, with {string}', async ({ world }, reason: string) => {
   expect(outcomes.get(world)!.stderr).toBe('');

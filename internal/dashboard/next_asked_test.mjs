@@ -8,8 +8,8 @@ import { createAsked } from "./next/asked.js";
 mock.timers.enable({ apis: ["setTimeout"] });
 console.error = () => {};
 
-const answer = { questions: [{ id: "A", sequence: 1 }], assumptions: [] };
-const nothing = { questions: [], assumptions: [] };
+const answer = { questions: [{ id: "A", sequence: 1 }], items: [] };
+const nothing = { questions: [], items: [] };
 const asks = (id) => ({ id, open_question: "Which port?" });
 
 let reads = 0;

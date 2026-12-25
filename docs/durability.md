@@ -192,9 +192,9 @@ By default, `acs` makes a checkpoint, and starts its push, after `acs start`,
 `create`, `edit`, `spawn`, `move`, `ask`, `answer` and `up`, and after
 `poll` when it moves a task. `acs relay` does so after each pass that wrote to
 the log. The dashboard checkpoints the same way after
-a move, an answer and a priority change. `note`, `assume`, `ack`,
+a move, an answer and a priority change. `note`, `assume`, `ack`, `item open`, `item close`,
 `reject`, `withdraw`, `link`, `approve` and `adopt` do not checkpoint, and
-neither do the dashboard's note, acknowledge and reject. `acs.yaml`'s `checkpoint:` field changes
+neither do the dashboard's note and close of an item. `acs.yaml`'s `checkpoint:` field changes
 this: `push` (the default), `local` (checkpoint, but do not push), or
 `off`. `acs checkpoint --push=false` does one checkpoint locally, for
 example when there is no remote yet:

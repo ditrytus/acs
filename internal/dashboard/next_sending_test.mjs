@@ -7,7 +7,8 @@ assert.equal(at(1999), "", "a young request has no line");
 assert.equal(at(2000), "Moving for 2s");
 assert.equal(at(40_500), "Moving for 40s");
 assert.equal(at(125_000), "Moving for 2m 5s");
-assert.equal(elapsedLine({ action: "ack", since: 0 }, 3000), "Acknowledging for 3s");
+assert.equal(elapsedLine({ action: "close", since: 0 }, 3000), "Closing for 3s");
+assert.equal(elapsedLine({ action: "close", word: "Acknowledging…", since: 0 }, 3000), "Acknowledging for 3s");
 
 assert.equal(at(40_000, { running: {} }), "Moving for 40s", "the server knows of nothing that runs");
 assert.equal(at(40_000, { running: { kind: "check", name: "make test" } }), "a check runs (make test), 40s");

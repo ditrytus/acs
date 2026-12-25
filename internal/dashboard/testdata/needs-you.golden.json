@@ -39,13 +39,27 @@
       "question_html": "\u003cp\u003eUse library A or library B?\u003c/p\u003e\n"
     }
   ],
-  "assumptions": [
+  "items": [
     {
       "id": "<parser-id>",
       "emoji": "🐹",
       "sequence": 15,
+      "type": "assumption",
       "actor": "developer",
+      "verb": "assumed",
       "text": "assuming ASCII input, because the spec does not say otherwise",
+      "response": "none",
+      "outcomes": [
+        {
+          "name": "acknowledge",
+          "busy": "Acknowledging…"
+        },
+        {
+          "name": "reject",
+          "note_required": true,
+          "busy": "Rejecting…"
+        }
+      ],
       "text_html": "\u003cp\u003eassuming ASCII input, because the spec does not say otherwise\u003c/p\u003e\n"
     }
   ]

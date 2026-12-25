@@ -50,6 +50,18 @@ func (e Event) DecodeData(v any) error {
 	return json.Unmarshal(e.Data, v)
 }
 
+// Retyped returns a copy of e of the short type t, with data in place of its
+// own. data points to the registered type of t. The copy keeps data, so
+// [Event.DecodeData] does not parse it.
+func (e Event) Retyped(t string, data any) (Event, error) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return Event{}, err
+	}
+	e.Type, e.Data, e.kept = TypePrefix+t, raw, data
+	return e, nil
+}
+
 // parseLine returns the event of one line of a log.
 func parseLine(line []byte) (Event, error) {
 	if e, ok := parseTyped(line); ok {

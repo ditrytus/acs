@@ -23,7 +23,7 @@ func TestNewTaskDetailViewRendersLastNoteAndHistory(t *testing.T) {
 		LastNote: "see ACS-1",
 		History:  []board.HistoryEntry{{Sequence: 1, Summary: "did something, see ACS-1"}},
 	}
-	d, err := newTaskDetailView(v, &board.Task{}, l)
+	d, err := newTaskDetailView(nil, v, &board.Task{}, l)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,17 +62,17 @@ const agentText = "**Options:**\n- one\n- two\n```\nacs move X\n```"
 
 func TestNeedsYouViewRendersMarkdown(t *testing.T) {
 	v := newNeedsYouView(board.NeedsYouView{
-		Waiting:     []board.WaitingView{{ID: "T-1", Message: agentText}},
-		Needs:       []board.NeedsTaskView{{ID: "T-1", Needs: agentText, Excerpt: agentText}},
-		Questions:   []board.QuestionView{{ID: "T-1", Question: agentText}},
-		Assumptions: []board.AssumptionView{{ID: "T-1", Text: agentText}},
+		Waiting:   []board.WaitingView{{ID: "T-1", Message: agentText}},
+		Needs:     []board.NeedsTaskView{{ID: "T-1", Needs: agentText, Excerpt: agentText}},
+		Questions: []board.QuestionView{{ID: "T-1", Question: agentText}},
+		Items:     []board.ItemView{{ID: "T-1", Text: agentText}},
 	}, linker{})
 	for name, got := range map[string]string{
 		"message_html":  v.Waiting[0].MessageHTML,
 		"needs_html":    v.Needs[0].NeedsHTML,
 		"excerpt_html":  v.Needs[0].ExcerptHTML,
 		"question_html": v.Questions[0].QuestionHTML,
-		"text_html":     v.Assumptions[0].TextHTML,
+		"text_html":     v.Items[0].TextHTML,
 	} {
 		for _, want := range []string{"<strong>Options:</strong>", "<ul>", "<pre><code>acs move X</code></pre>"} {
 			if !strings.Contains(got, want) {

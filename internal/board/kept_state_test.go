@@ -92,7 +92,7 @@ func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
 		t.Helper()
 		s, err := p.State()
 		must(err)
-		return s.Tasks["T-1"].OpenAssumptions()[0].Seq
+		return s.Tasks["T-1"].OpenItems()[0].Seq
 	}
 
 	_, err := p.CreateTask(human, NewTask{Title: "work <&>", Type: "feature", Labels: map[string]string{"a": "b"}})
@@ -110,11 +110,11 @@ func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
 	same("link")
 	must(p.ApproveTask(developer, "T-1", ""))
 	same("approve")
-	must(p.AssumeTask(developer, "T-1", "first"))
+	must(p.AssumeTask(developer, "", "T-1", "first"))
 	same("assume")
 	must(p.AckTask(human, "T-1", []int{openAssumption()}))
 	same("ack")
-	must(p.AssumeTask(developer, "T-1", "second"))
+	must(p.AssumeTask(developer, "", "T-1", "second"))
 	must(p.RejectAssumption(human, "T-1", openAssumption(), "no"))
 	same("reject")
 	_, err = p.AskTask(developer, Ask{ID: "T-1", Text: "which?"})

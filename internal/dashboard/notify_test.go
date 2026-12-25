@@ -16,7 +16,7 @@ import (
 // testdata/events.golden.json): a task.moved into "review" (owner: human)
 // notifies with the task as its title; a task.asked that opens a decision
 // interrupt notifies with the question as its text; a session.waiting
-// notifies with the wait message as its text; and a task.assumed — "not on
+// notifies with the wait message as its text; and a item.opened — "not on
 // assumptions" — never notifies at all. This is the one decision a human
 // cannot try by hand in a headless browser, so it is covered here instead
 // (see the task's own acceptance criteria).
@@ -42,7 +42,7 @@ func TestEventViewsNotifyDecision(t *testing.T) {
 	}{
 		{seq: 5, wantNotify: true, wantTitleHas: "prep task"},                 // task.moved D-1 -> review (human)
 		{seq: 11, wantNotify: true, wantText: "Claude needs your permission"}, // session.waiting
-		{seq: 15, wantNotify: false},                                          // task.assumed: never
+		{seq: 15, wantNotify: false},                                          // item.opened: never
 		{seq: 20, wantNotify: true, wantText: "Use library A or library B?"},  // task.asked (decision)
 	}
 	for _, c := range cases {

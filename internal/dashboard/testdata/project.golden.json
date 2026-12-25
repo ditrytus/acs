@@ -26,6 +26,9 @@
       "workflow": "delivery"
     }
   ],
+  "card_types": [
+    "assumption"
+  ],
   "version": "dev",
   "adopted_version": "dev",
   "relay": {

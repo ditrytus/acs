@@ -91,12 +91,12 @@ func e2eFixture(t *testing.T) (p *board.Project, ids map[string]string) {
 	}
 	ids["question"] = questionTask.ID
 
-	// assumption: an open assumption, for /ack.
+	// assumption: an open assumption, for the close of an item.
 	assumptionTask, err := p.CreateTask(coordinator, board.NewTask{Title: "assumed something", Type: "feature"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, assumptionTask.ID, "assuming the default config, since none was given"); err != nil {
+	if err := p.AssumeTask(developer, "", assumptionTask.ID, "assuming the default config, since none was given"); err != nil {
 		t.Fatal(err)
 	}
 	ids["assumption"] = assumptionTask.ID
@@ -195,13 +195,13 @@ func TestActingEndToEnd(t *testing.T) {
 		if !strings.Contains(before, "assuming the default config") {
 			t.Fatalf("fixture setup: expected an open assumption: %s", before)
 		}
-		status, body := post(t, s, "/api/tasks/"+ids["assumption"]+"/ack", `{}`)
+		status, body := post(t, s, firstItemClose(t, s), `{"outcome":"acknowledge"}`)
 		if status != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", status, body)
 		}
 		_, after := get(t, s, "/api/tasks")
-		if strings.Contains(after, `"open_assumptions"`) {
-			t.Errorf("after ack, no task should still report open_assumptions: %s", after)
+		if strings.Contains(after, `"open_items"`) {
+			t.Errorf("after ack, no task should still report open_items: %s", after)
 		}
 		if actor := lastActor(t, p, ids["assumption"]); actor != "human" {
 			t.Errorf("last actor = %q, want human", actor)

@@ -14,8 +14,8 @@ assert.deepEqual(labels({}), []);
 assert.deepEqual(labels({ open_question: "Which port?" }), ["question:question"]);
 assert.equal(needsOf(task({ open_question: "Which port?" }), now)[0].title, "Which port?");
 
-assert.deepEqual(labels({ open_assumptions: 1 }), ["assumption:1 assumption"]);
-assert.deepEqual(labels({ open_assumptions: 3 }), ["assumption:3 assumptions"]);
+assert.deepEqual(labels({ open_items: [{ type: "assumption", count: 1 }] }), ["assumption:1 assumption"]);
+assert.deepEqual(labels({ open_items: [{ type: "assumption", count: 3 }] }), ["assumption:3 assumptions"]);
 
 // A status that the human owns is a proposal in proposed, blocked in blocked,
 // and a review in every other status that is not done.
@@ -51,11 +51,11 @@ assert.equal(
 
 // More than one need, in the order of the chips.
 assert.deepEqual(
-  labels({ status: "proposed", category: "todo", owner: "human", open_question: "Which?", open_assumptions: 2, sessions: [session("waiting")], failed_move: failed }),
+  labels({ status: "proposed", category: "todo", owner: "human", open_question: "Which?", open_items: [{ type: "assumption", count: 2 }], sessions: [session("waiting")], failed_move: failed }),
   ["question:question", "assumption:2 assumptions", "proposal:proposal", "permission:permission", "failed move:failed move"],
 );
 // An assumption stays a need of a task that is done.
-assert.deepEqual(labels({ status: "done", category: "done", owner: undefined, open_assumptions: 1 }), ["assumption:1 assumption"]);
+assert.deepEqual(labels({ status: "done", category: "done", owner: undefined, open_items: [{ type: "assumption", count: 1 }] }), ["assumption:1 assumption"]);
 
 // While the board does not answer, no session is said to wait.
 assert.deepEqual(needsOf(task({ open_question: "Which port?", sessions: [session("waiting")] }), now, true).map((n) => n.kind), ["question"]);

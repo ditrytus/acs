@@ -151,3 +151,9 @@ Feature: what waits for the human, in the detail of the new dashboard
     And the human has opened and closed the detail of "Asked"
     When the human opens the detail of "Asked" while the answer about what waits is held back
     Then the detail still has the card of "Port 1"
+
+  Scenario: the card of a type of its own sends the answer with its outcome
+    Given a task "Asked" in development with an open remark "Which port?" that takes an answer
+    And the detail of "Asked" is open on the new dashboard
+    When the human writes "Use 9090" on the card of the remark and presses "Seen"
+    Then the task's history says that the human closed the remark with "seen" and the answer "Use 9090"

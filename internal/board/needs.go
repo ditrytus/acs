@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -64,13 +65,7 @@ func (p *Project) needsYou(s *State) string {
 		b.WriteString("\n")
 	}
 
-	if open := openAssumptions(s); len(open) > 0 {
-		b.WriteString("### Assumptions\n\n")
-		for _, oa := range open {
-			writeAssumption(&b, oa)
-		}
-		b.WriteString("\n")
-	}
+	writeCardItems(&b, p.cardItems(s))
 
 	return b.String()
 }
@@ -149,32 +144,65 @@ func (p *Project) unwatchedSince(s *State) map[string]time.Time {
 	return since
 }
 
-// An openTaskAssumption pairs an open [Assumption] with the task it belongs
-// to, for the "Assumptions" list, which spans every task, not only the ones
-// a human owns: an open assumption of a task that is done still needs a
-// human to see it.
-type openTaskAssumption struct {
+// A cardItem is an open item that a card of "Needs you" shows, with its task
+// and the outcomes that the card offers to the human.
+type cardItem struct {
 	Task *Task
-	*Assumption
+	*Item
+	Type     *profile.ItemType
+	Outcomes []string
+	words    typeWords
 }
 
-// openAssumptions returns every open assumption in state s, ordered by task
-// and, within a task, by the order it was taken.
-func openAssumptions(s *State) []openTaskAssumption {
-	var out []openTaskAssumption
+// cardItems returns every open item of s whose type says that it is a card and
+// that the human can close, ordered by type, then task, then item. It spans
+// every task, not only the ones a human owns: an open item of a task that is
+// done still needs a human.
+func (p *Project) cardItems(s *State) []cardItem {
+	var out []cardItem
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		for _, a := range t.OpenAssumptions() {
-			out = append(out, openTaskAssumption{Task: t, Assumption: a})
+		for _, i := range t.OpenItems() {
+			if outcomes := p.cardOutcomes(t, i); len(outcomes) > 0 {
+				out = append(out, cardItem{Task: t, Item: i, Type: p.Profile.Items[i.Type], Outcomes: outcomes, words: p.itemWords(i.Type)})
+			}
 		}
 	}
+	slices.SortStableFunc(out, func(a, b cardItem) int { return cmp.Compare(a.Item.Type, b.Item.Type) })
 	return out
 }
 
-// writeAssumption writes one line of the "Assumptions" list: the task, who
-// took the assumption, its text, and the command that acknowledges it.
-func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
-	fmt.Fprintf(b, "- **%s** %s — assumed by %s — `acs ack %s %d`\n", oa.Task.ID, cell(oa.Text), oa.Actor, oa.Task.ID, oa.Seq)
+// verb is the word for what the opener of the item did.
+func (c cardItem) verb() string { return cmp.Or(c.words.verb, "opened") }
+
+// command is the command of acs that closes the item with the first outcome
+// that needs no note, or else with the first outcome.
+func (c cardItem) command() string {
+	outcome, note := c.Outcomes[0], " NOTE"
+	for _, o := range c.Outcomes {
+		if !c.Type.Outcomes[o].NoteRequired() {
+			outcome, note = o, ""
+			break
+		}
+	}
+	if short, ok := c.words.commands[outcome]; ok {
+		return fmt.Sprintf("acs %s %s %d%s", short, c.Task.ID, c.Seq, note)
+	}
+	return fmt.Sprintf("acs item close %s %d %s%s", c.Task.ID, c.Seq, outcome, note)
+}
+
+// writeCardItems writes one list for each type of items, with a line for each
+// item.
+func writeCardItems(b *strings.Builder, items []cardItem) {
+	for n, c := range items {
+		if n == 0 || items[n-1].Item.Type != c.Item.Type {
+			fmt.Fprintf(b, "### %s%ss\n\n", strings.ToUpper(c.Item.Type[:1]), c.Item.Type[1:])
+		}
+		fmt.Fprintf(b, "- **%s** %s — %s by %s — `%s`\n", c.Task.ID, cell(c.Text()), c.verb(), c.Actor, c.command())
+		if n == len(items)-1 || items[n+1].Item.Type != c.Item.Type {
+			b.WriteString("\n")
+		}
+	}
 }
 
 // writeNeedsBlock writes one "Needs you" block for task t: its ID, title,

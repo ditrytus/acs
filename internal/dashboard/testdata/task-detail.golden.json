@@ -144,10 +144,10 @@
       "sequence": 15,
       "time": "2026-01-02T09:40:00Z",
       "actor": "developer",
-      "type": "task.assumed",
-      "summary": "#15 2026-01-02 09:40Z developer assumed on **<parser-id>**: assuming ASCII input, because the spec does not say otherwise",
-      "summary_html": "#15 2026-01-02 09:40Z developer assumed on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: assuming ASCII input, because the spec does not say otherwise",
-      "line_html": "assumed: assuming ASCII input, because the spec does not say otherwise"
+      "type": "item.opened",
+      "summary": "#15 2026-01-02 09:40Z developer opened assumption on **<parser-id>**: assuming ASCII input, because the spec does not say otherwise",
+      "summary_html": "#15 2026-01-02 09:40Z developer opened assumption on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: assuming ASCII input, because the spec does not say otherwise",
+      "line_html": "opened assumption: assuming ASCII input, because the spec does not say otherwise"
     },
     {
       "sequence": 16,

@@ -752,7 +752,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
-	if err := p.AssumeTask(developer, task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -760,11 +760,11 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s.Tasks[task.ID]
-	if len(got.OpenAssumptions()) != 1 {
-		t.Fatalf("open assumptions = %+v, want one", got.OpenAssumptions())
+	if len(got.OpenItems()) != 1 {
+		t.Fatalf("open assumptions = %+v, want one", got.OpenItems())
 	}
-	oa := got.OpenAssumptions()[0]
-	if oa.Actor != "developer" || oa.Text != "the timeout is fixed at 10 minutes, because the task names none" {
+	oa := got.OpenItems()[0]
+	if oa.Actor != "developer" || oa.Text() != "the timeout is fixed at 10 minutes, because the task names none" {
 		t.Fatalf("assumption = %+v", oa)
 	}
 	if out := unwrap(p.RenderState(s)); !strings.Contains(out, fmt.Sprintf("assumed by developer — `acs ack %s %d`", task.ID, oa.Seq)) {
@@ -779,8 +779,8 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = s.Tasks[task.ID]
-	if len(got.OpenAssumptions()) != 0 {
-		t.Fatalf("open assumptions after ack = %+v, want none", got.OpenAssumptions())
+	if len(got.OpenItems()) != 0 {
+		t.Fatalf("open assumptions after ack = %+v, want none", got.OpenItems())
 	}
 	if out := unwrap(p.RenderState(s)); strings.Contains(out, "### Assumptions") {
 		t.Errorf("an acknowledged assumption must not stay on the board:\n%s", out)
@@ -791,10 +791,10 @@ func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, task.ID, "assuming B"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming B"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AckTask(human, task.ID, nil); err != nil {
@@ -804,7 +804,7 @@ func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if open := s.Tasks[task.ID].OpenAssumptions(); len(open) != 0 {
+	if open := s.Tasks[task.ID].OpenItems(); len(open) != 0 {
 		t.Errorf("open assumptions = %+v, want none after ack with no sequence", open)
 	}
 }
@@ -813,7 +813,7 @@ func TestAckRefusesAnAgent(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AckTask(coordinator, task.ID, nil); err == nil {
@@ -828,7 +828,7 @@ func TestAckRefusesAnUnknownSequence(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AckTask(human, task.ID, []int{999}); err == nil {
@@ -855,7 +855,7 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 	if err := p.ApproveTask(human, task.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(architect, task.ID, "assuming X, because Y"); err != nil {
+	if err := p.AssumeTask(architect, "", task.ID, "assuming X, because Y"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
@@ -866,7 +866,7 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 func TestAssumeAndAckRefuseAnUnknownTask(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	if err := p.AssumeTask(developer, "T-9", "assuming X"); err == nil {
+	if err := p.AssumeTask(developer, "", "T-9", "assuming X"); err == nil {
 		t.Error("assuming on a task that does not exist must be an error")
 	}
 	if err := p.AckTask(human, "T-9", nil); err == nil {
@@ -882,7 +882,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, task.ID, "rollout: the binary needs no profile change"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "rollout: the binary needs no profile change"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -1397,18 +1397,18 @@ func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	seq := mustState(t, p).Tasks[task.ID].OpenAssumptions()[0].Seq
+	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
 	if err := p.RejectAssumption(human, task.ID, seq, "no: use B"); err != nil {
 		t.Fatal(err)
 	}
 	got := mustState(t, p).Tasks[task.ID]
-	if len(got.OpenAssumptions()) != 0 {
-		t.Errorf("open assumptions = %+v, want none", got.OpenAssumptions())
+	if len(got.OpenItems()) != 0 {
+		t.Errorf("open assumptions = %+v, want none", got.OpenItems())
 	}
-	if a := got.Assumption(seq); !a.Rejected || a.Acked || a.Note != "no: use B" {
+	if a := got.Item(seq); a.Outcome != outcomeReject || a.Note != "no: use B" {
 		t.Errorf("assumption = %+v, want rejected with its note", a)
 	}
 	if err := p.AckTask(human, task.ID, []int{seq}); err == nil {
@@ -1423,10 +1423,10 @@ func TestRejectAssumptionRefusals(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	seq := mustState(t, p).Tasks[task.ID].OpenAssumptions()[0].Seq
+	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
 	if err := p.RejectAssumption(human, task.ID, seq, "  "); err == nil {
 		t.Error("an empty note must be refused")
 	}
@@ -1439,7 +1439,7 @@ func TestRejectAssumptionRefusals(t *testing.T) {
 	if err := p.RejectAssumption(human, "T-9", seq, "no"); err == nil {
 		t.Error("an unknown task must be refused")
 	}
-	if n := len(mustState(t, p).Tasks[task.ID].OpenAssumptions()); n != 1 {
+	if n := len(mustState(t, p).Tasks[task.ID].OpenItems()); n != 1 {
 		t.Errorf("open assumptions = %d after refusals, want 1", n)
 	}
 }
@@ -1449,13 +1449,13 @@ func TestRejectAssumptionOnADoneTask(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
-	seq := mustState(t, p).Tasks[task.ID].OpenAssumptions()[0].Seq
+	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
 	if err := p.RejectAssumption(human, task.ID, seq, "wrong"); err != nil {
 		t.Fatalf("a done task takes a rejection: %v", err)
 	}

@@ -11,22 +11,21 @@ import (
 
 // The kinds of a [taskNoteView].
 const (
-	noteKindNote       = "note"
-	noteKindQuestion   = "question"
-	noteKindAnswer     = "answer"
-	noteKindAssumption = "assumption"
-	noteKindMove       = "move"
+	noteKindNote     = "note"
+	noteKindQuestion = "question"
+	noteKindAnswer   = "answer"
+	noteKindMove     = "move"
 )
 
-// The states of a question. An assumption has the states of
-// [board.Assumption.State].
+// The states of a question. An item has the states of
+// [board.Project.ItemState].
 const (
 	questionOpen       = "open"
 	questionAnswered   = "answered"
 	questionUnanswered = "not answered"
 )
 
-// A taskNoteView is one note, question, answer or assumption of a task, or the
+// A taskNoteView is one note, question, answer or item of a task, or the
 // note of one of its moves.
 type taskNoteView struct {
 	Sequence int       `json:"sequence"`
@@ -34,12 +33,12 @@ type taskNoteView struct {
 	Actor    string    `json:"actor"`
 	Kind     string    `json:"kind"`
 	HTML     string    `json:"html"`
-	// State is the state of a question or of an assumption.
+	// State is the state of a question or of an item.
 	State string `json:"state,omitempty"`
 	// Question is the question that an answer answers.
 	Question *answeredQuestionView `json:"question,omitempty"`
-	// ReasonHTML is the note of the event that rejected or withdrew an
-	// assumption, and ClosedBy the actor who withdrew it.
+	// ReasonHTML is the note of the event that closed an item, and ClosedBy
+	// the actor who closed it.
 	ReasonHTML string `json:"reason_html,omitempty"`
 	ClosedBy   string `json:"closed_by,omitempty"`
 	// Move is the move that a note of the kind move came with.
@@ -59,13 +58,13 @@ type answeredQuestionView struct {
 	LineHTML string `json:"line_html"`
 }
 
-// taskNoteViews returns the notes, questions, answers and assumptions of t and
+// taskNoteViews returns the notes, questions, answers and items of t and
 // the notes of its moves, oldest first, rendered through l. A move that no
 // actor wrote a note for is not there. A wait for a task is not a question. An
 // answer names a question only when it ends, or defers the end of, the wait of
 // that question. An answer that a limit deferred is there once, with the actor
 // who gave it; a later answer of the same deferral takes its place.
-func taskNoteViews(t *board.Task, l linker) ([]taskNoteView, error) {
+func taskNoteViews(p *board.Project, t *board.Task, l linker) ([]taskNoteView, error) {
 	events, err := t.Events()
 	if err != nil {
 		return nil, err
@@ -123,13 +122,13 @@ func taskNoteViews(t *board.Task, l linker) ([]taskNoteView, error) {
 				continue
 			}
 			v.Kind, text = noteKindAnswer, d.Answer
-		case board.TypeTaskAssumed:
-			a := t.Assumption(e.Seq())
-			if a == nil {
+		case board.TypeTaskAssumed, board.TypeItemOpened:
+			i := t.Item(e.Seq())
+			if i == nil {
 				continue
 			}
-			v.Kind, text, v.State = noteKindAssumption, a.Text, a.State()
-			v.ReasonHTML, v.ClosedBy = renderMarkdown(a.Note, l), a.WithdrawnBy
+			v.Kind, text, v.State = i.Type, i.Text(), p.ItemState(i)
+			v.ReasonHTML, v.ClosedBy = renderMarkdown(i.Note, l), namedCloser(p, i)
 		default:
 			continue
 		}
@@ -151,4 +150,13 @@ func taskNoteViews(t *board.Task, l linker) ([]taskNoteView, error) {
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(strings.TrimLeft(line, "#"))
+}
+
+// namedCloser is who closed i, when the outcome lets an actor other than the
+// human choose it, so that the detail says which one did.
+func namedCloser(p *board.Project, i *board.Item) string {
+	if typ := p.Profile.Items[i.Type]; typ != nil && slices.Equal(typ.Outcomes[i.Outcome].Restrict, profile.Actors{profile.ActorHuman}) {
+		return ""
+	}
+	return i.ClosedBy
 }

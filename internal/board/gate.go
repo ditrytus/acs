@@ -44,6 +44,8 @@ var taskEventTypes = map[string]bool{
 	TypeTaskAssumptionAcked:     true,
 	TypeTaskAssumptionRejected:  true,
 	TypeTaskAssumptionWithdrawn: true,
+	TypeItemOpened:              true,
+	TypeItemClosed:              true,
 	TypeApprovalGiven:           true,
 	TypeCheckRan:                true,
 	TypeActionRan:               true,

@@ -219,7 +219,7 @@ func TestWithdrawInARestoredSessionTakesTheTaskOfTheRecord(t *testing.T) {
 	if _, err := r.p.MoveTask(human, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.p.AssumeTask(developer, task.ID, "a default"); err != nil {
+	if err := r.p.AssumeTask(developer, "", task.ID, "a default"); err != nil {
 		t.Fatal(err)
 	}
 	state, err := r.p.State()
@@ -228,7 +228,7 @@ func TestWithdrawInARestoredSessionTakesTheTaskOfTheRecord(t *testing.T) {
 	}
 	var seq string
 	for _, e := range mustEvents(t, state) {
-		if e.ShortType() == board.TypeTaskAssumed {
+		if e.ShortType() == board.TypeItemOpened {
 			seq = e.Sequence
 		}
 	}

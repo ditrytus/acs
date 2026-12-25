@@ -19,7 +19,7 @@ import (
 // ErrNotImplemented identifies a profile feature that the engine parses but
 // cannot do at this time. The engine refuses the operation. It does not skip
 // the feature, because a skipped check looks the same as a correct check.
-var ErrNotImplemented = errors.New("not implemented yet")
+var ErrNotImplemented = profile.ErrNotImplemented
 
 // State returns the current state of the project. After [Project.KeepState],
 // it reads the log again only if the log changed since the state that the
@@ -80,12 +80,23 @@ func (p *Project) read() (*State, error) {
 // workflow and the status of each task are in the profile, because a profile
 // edit can remove them.
 func (p *Project) fold(events []eventlog.Event) (*State, error) {
+	s, err := p.foldUnexplained(events)
+	if err != nil {
+		return nil, p.explainFold(err)
+	}
+	return s, nil
+}
+
+// foldUnexplained is [Project.fold] with no line of the log in its error. A
+// transaction uses it: [Project.explainFold] takes the lock of the log, which
+// the transaction holds.
+func (p *Project) foldUnexplained(events []eventlog.Event) (*State, error) {
 	if p.onFold != nil {
 		p.onFold()
 	}
-	s, err := Fold(events)
+	s, err := foldWith(p.Profile.Legacy, events)
 	if err != nil {
-		return nil, p.explainFold(err)
+		return nil, err
 	}
 	if err := p.settleTasks(s, s.Order); err != nil {
 		return nil, err
@@ -223,12 +234,12 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		case fromCover && saved.state == nil:
 			return nil, eventlog.ErrReadWhole
 		case fromCover:
-			if s, err = p.advance(saved.state, events); err != nil {
+			if s, err = p.advanceUnexplained(saved.state, events); err != nil {
 				return nil, fmt.Errorf("%w: %v", eventlog.ErrReadWhole, err)
 			}
 			usedSaved = true
 		default:
-			if s, err = p.fold(events); err != nil {
+			if s, err = p.foldUnexplained(events); err != nil {
 				return nil, err
 			}
 		}
@@ -249,7 +260,10 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		},
 		Covered: func(c eventlog.Cover) { cover, covered = c, true },
 	})
-	if err == nil && covered {
+	if err != nil {
+		return added, p.explainFold(err)
+	}
+	if covered {
 		p.saveState(s, cover, saved.unusable || (saved.state != nil && !usedSaved))
 	}
 	return added, err
@@ -1543,137 +1557,6 @@ func (p *Project) runDeferredReturns(read stateReader) {
 			return append(added, e), nil
 		})
 	}
-}
-
-// AssumeTask records a task.assumed event: an actor met a question with a
-// safe default, took it, and continued, instead of stopping to ask. Any
-// actor that can note can assume, the same as [Project.NoteTask]. Unlike a
-// note, an assumption is not a content event for [Task.staleApprovals]: it
-// changes nothing that the task says, so it does not cancel an approval.
-func (p *Project) AssumeTask(a Actor, id, text string) error {
-	if strings.TrimSpace(text) == "" {
-		return errors.New("the assumption is empty")
-	}
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		if _, err := s.Task(id); err != nil {
-			return nil, err
-		}
-		e, err := p.event(a, TypeTaskAssumed, id, TaskAssumed{Text: text})
-		return []eventlog.Event{e}, err
-	})
-	return p.explain(err)
-}
-
-// AckTask records a task.assumption-acked event: the human has seen the
-// assumptions of a task named by seqs. With seqs empty, it acknowledges
-// every open assumption of the task. Only a human can acknowledge.
-func (p *Project) AckTask(a Actor, id string, seqs []int) error {
-	if !a.IsHuman() {
-		return fmt.Errorf("only a human can acknowledge an assumption; you are %s", a.Name)
-	}
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		t, err := s.Task(id)
-		if err != nil {
-			return nil, err
-		}
-		open := map[int]bool{}
-		for _, oa := range t.OpenAssumptions() {
-			open[oa.Seq] = true
-		}
-		want := seqs
-		if len(want) == 0 {
-			for _, oa := range t.OpenAssumptions() {
-				want = append(want, oa.Seq)
-			}
-		}
-		if len(want) == 0 {
-			return nil, fmt.Errorf("%s has no open assumption", t.ID)
-		}
-		for _, seq := range want {
-			if !open[seq] {
-				return nil, fmt.Errorf("%s has no open assumption #%d", t.ID, seq)
-			}
-		}
-		e, err := p.event(a, TypeTaskAssumptionAcked, t.ID, TaskAssumptionAcked{Sequences: want})
-		return []eventlog.Event{e}, err
-	})
-	return p.explain(err)
-}
-
-// RejectAssumption records a task.assumption-rejected event: the human
-// refuses the open assumption seq of a task, with a note that says why. It
-// closes the assumption and moves nothing; the coordinator decides what
-// follows. Only a human can reject, on a task in any status.
-func (p *Project) RejectAssumption(a Actor, id string, seq int, note string) error {
-	if !a.IsHuman() {
-		return fmt.Errorf("only a human can reject an assumption; you are %s", a.Name)
-	}
-	note = strings.TrimSpace(note)
-	if note == "" {
-		return errors.New("the rejection needs a note that says why")
-	}
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		t, err := s.Task(id)
-		if err != nil {
-			return nil, err
-		}
-		open := false
-		for _, oa := range t.OpenAssumptions() {
-			open = open || oa.Seq == seq
-		}
-		if !open {
-			return nil, fmt.Errorf("%s has no open assumption #%d", t.ID, seq)
-		}
-		e, err := p.event(a, TypeTaskAssumptionRejected, t.ID, TaskAssumptionRejected{Sequence: seq, Note: note})
-		return []eventlog.Event{e}, err
-	})
-	return p.explain(err)
-}
-
-// WithdrawAssumption records a task.assumption-withdrawn event: the open
-// assumption seq of a task no longer holds, and note says why. The human can
-// withdraw, and so can the agent type that recorded the assumption, from a
-// session on that task or for the project. session is the task of the caller's
-// session, empty for a project session.
-func (p *Project) WithdrawAssumption(a Actor, session, id string, seq int, note string) error {
-	note = strings.TrimSpace(note)
-	if note == "" {
-		return errors.New("the withdrawal needs a note that says why")
-	}
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		t, err := s.Task(id)
-		if err != nil {
-			return nil, err
-		}
-		as := t.Assumption(seq)
-		if as == nil {
-			return nil, fmt.Errorf("%s has no assumption #%d", t.ID, seq)
-		}
-		if !a.IsHuman() && (a.Name != as.Actor || (session != "" && session != t.ID)) {
-			caller := a.Name
-			if session != "" {
-				caller += " on " + session
-			}
-			may := "a human"
-			if as.Actor != profile.ActorHuman {
-				may = fmt.Sprintf("%s session on %s or for the project, or a human,", withArticle(as.Actor), t.ID)
-			}
-			return nil, fmt.Errorf("only %s can withdraw assumption #%d; you are %s", may, seq, caller)
-		}
-		if state := as.State(); state != AssumptionOpen {
-			return nil, fmt.Errorf("assumption #%d of %s is not open: it was %s", seq, t.ID, state)
-		}
-		e, err := p.event(a, TypeTaskAssumptionWithdrawn, t.ID, TaskAssumptionWithdrawn{Sequence: seq, Note: note})
-		return []eventlog.Event{e}, err
-	})
-	return p.explain(err)
-}
-
-func withArticle(noun string) string {
-	if noun != "" && strings.ContainsRune("aeiou", rune(noun[0])) {
-		return "an " + noun
-	}
-	return "a " + noun
 }
 
 // ApproveTask records an approval.given event for a task, with the actor as

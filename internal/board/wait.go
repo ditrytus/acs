@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -452,8 +453,9 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // An event whose actor is caller is never waking, whatever its kind: it is
 // caller's own last move, not something for caller to wake up to.
 //
-// Waking: a task moved; a question asked or answered; an assumption
-// rejected; a task created;
+// Waking: a task moved; a question asked or answered; an item closed with an
+// outcome that objects to it, such as the rejection of an assumption; a task
+// created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
 // action.ran of agent.spawn whose result is bare "found" — agent.spawn
@@ -468,8 +470,7 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
-// hand), task.linked, task.assumed, an assumption acknowledgement or
-// withdrawal, a prompt
+// hand), task.linked, item.opened, any other item.closed, a prompt
 // acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
@@ -483,6 +484,8 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
 		TypeTaskAssumptionRejected, TypeSessionWaiting, TypeSessionUnwatched:
 		return true, nil
+	case TypeItemClosed:
+		return p.objects(s, e), nil
 	case TypeSessionEnded:
 		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive), nil
 	case TypeCheckRan:
@@ -601,4 +604,23 @@ func lastSeq(events []eventlog.Event) int {
 		return 0
 	}
 	return events[len(events)-1].Seq()
+}
+
+// objects reports whether the item.closed event e closed an item with an
+// objection: an outcome that needs a note and that is not for the opener.
+func (p *Project) objects(s *State, e eventlog.Event) bool {
+	var d ItemClosed
+	if err := e.DecodeData(&d); err != nil {
+		return false
+	}
+	t := s.Tasks[e.Subject]
+	if t == nil {
+		return false
+	}
+	item := t.Item(d.Item)
+	if item == nil || p.Profile.Items[item.Type] == nil {
+		return false
+	}
+	o := p.Profile.Items[item.Type].Outcomes[d.Outcome]
+	return o.NoteRequired() && !slices.Contains(o.Restrict, profile.ActorOpener)
 }

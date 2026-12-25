@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -10,13 +11,13 @@ import (
 // A NeedsYouView is the structured shape of the board's "Needs you" section:
 // see [Project.NeedsYouView].
 type NeedsYouView struct {
-	Waiting     []WaitingView    `json:"waiting,omitempty"`
-	Unwatched   []UnwatchedView  `json:"unwatched,omitempty"`
-	Silent      []SilentView     `json:"silent,omitempty"`
-	Needs       []NeedsTaskView  `json:"needs,omitempty"`
-	Failed      []FailedMoveView `json:"failed_moves,omitempty"`
-	Questions   []QuestionView   `json:"questions,omitempty"`
-	Assumptions []AssumptionView `json:"assumptions,omitempty"`
+	Waiting   []WaitingView    `json:"waiting,omitempty"`
+	Unwatched []UnwatchedView  `json:"unwatched,omitempty"`
+	Silent    []SilentView     `json:"silent,omitempty"`
+	Needs     []NeedsTaskView  `json:"needs,omitempty"`
+	Failed    []FailedMoveView `json:"failed_moves,omitempty"`
+	Questions []QuestionView   `json:"questions,omitempty"`
+	Items     []ItemView       `json:"items,omitempty"`
 	// SavedStateOff is the line that says that the saved state is switched off
 	// and what to do. It is empty while no switch-off file exists.
 	SavedStateOff string `json:"saved_state_off,omitempty"`
@@ -107,14 +108,28 @@ type QuestionView struct {
 	Question string `json:"question"`
 }
 
-// An AssumptionView is one open assumption, from any task, that a human has
-// not acknowledged yet.
-type AssumptionView struct {
+// An ItemView is one open item, from any task, that "Needs you" shows as a card.
+type ItemView struct {
 	ID       string `json:"id"`
 	Emoji    string `json:"emoji"`
 	Sequence int    `json:"sequence"`
+	Type     string `json:"type"`
 	Actor    string `json:"actor"`
-	Text     string `json:"text"`
+	// Verb is the word for what Actor did.
+	Verb string `json:"verb"`
+	Text string `json:"text"`
+	// Response is the response of the type, "none" or "text".
+	Response string       `json:"response"`
+	Outcomes []ItemChoice `json:"outcomes"`
+}
+
+// An ItemChoice is one outcome that the card of an item offers to the human.
+type ItemChoice struct {
+	Name         string `json:"name"`
+	NoteRequired bool   `json:"note_required,omitempty"`
+	// Busy is what a button says while the close runs, empty for the usual
+	// word.
+	Busy string `json:"busy,omitempty"`
 }
 
 // NeedsYouView returns the structured shape of the "Needs you" section of
@@ -193,10 +208,15 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: sequence, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
 	}
 
-	for _, oa := range openAssumptions(s) {
-		v.Assumptions = append(v.Assumptions, AssumptionView{
-			ID: oa.Task.ID, Emoji: TaskEmoji(oa.Task.ID, oa.Task.Labels), Sequence: oa.Seq, Actor: oa.Actor, Text: oa.Text,
-		})
+	for _, c := range p.cardItems(s) {
+		iv := ItemView{
+			ID: c.Task.ID, Emoji: TaskEmoji(c.Task.ID, c.Task.Labels), Sequence: c.Seq, Type: c.Item.Type, Actor: c.Actor,
+			Verb: c.verb(), Text: c.Text(), Response: cmp.Or(c.Type.Response, profile.ItemResponseNone),
+		}
+		for _, o := range c.Outcomes {
+			iv.Outcomes = append(iv.Outcomes, ItemChoice{Name: o, NoteRequired: c.Type.Outcomes[o].NoteRequired(), Busy: c.words.busy[o]})
+		}
+		v.Items = append(v.Items, iv)
 	}
 
 	return v

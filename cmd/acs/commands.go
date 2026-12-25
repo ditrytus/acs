@@ -634,20 +634,6 @@ func runShow(dir string, args []string) error {
 	return renderShowText(os.Stdout, p, s, t, a, aerr, describe, sections, painter(colorOn))
 }
 
-// assumptionState is the state of an assumption, for one line of `acs show`'s
-// history.
-func assumptionState(a *board.Assumption) string {
-	if a == nil {
-		return board.AssumptionOpen
-	}
-	switch state := a.State(); state {
-	case board.AssumptionAcked:
-		return "acked"
-	default:
-		return state
-	}
-}
-
 func runPrompt(dir string, args []string) error {
 	usage := synopsis("prompt")
 	fs := newFlags("prompt")
@@ -1074,11 +1060,11 @@ func runAssume(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, a, err := loadWithActor(dir)
+	p, id, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
-	if err := p.AssumeTask(a, pos[0], text); err != nil {
+	if err := p.AssumeTask(id.Actor, id.Task, pos[0], text); err != nil {
 		return err
 	}
 	return afterWrite(p, false)
@@ -1582,6 +1568,9 @@ func checkProject(dir string) error {
 	}
 	if err := warnStaleSessionRecords(p, s); err != nil {
 		return err
+	}
+	for _, line := range p.GoneItems(s) {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %s\n", line)
 	}
 	scripts := reportMissingScripts(p.MissingScripts())
 	templates := reportProseTemplates(p.CheckProseTemplates())

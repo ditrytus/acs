@@ -5,13 +5,13 @@
 // that failed, in milliseconds.
 const RETRY = 5000;
 
-const NOTHING = { questions: [], assumptions: [] };
+const NOTHING = { questions: [], items: [] };
 
 // createAsked keeps the answer of `GET /api/needs-you` for the task of the open
 // detail. open tells that the detail opens on task, the list's item for it: the
 // kept answer stays only when it was read for that same item. read reads the
 // answer again when the list gave a new item for a task with a question or an
-// assumption, with the signal that can stop the request; its caller never runs
+// item, with the signal that can stop the request; its caller never runs
 // two reads at once. of returns the answer for task. draw draws the answer, and
 // again asks for a later call of read.
 export function createAsked({ fetch, draw, again }) {
@@ -35,7 +35,7 @@ export function createAsked({ fetch, draw, again }) {
       if (task === readFor) return;
       readFor = task;
       const mine = opening;
-      const open = task.open_question || task.open_assumptions;
+      const open = task.open_question || task.open_items;
       // A later question must not show the text of an earlier one.
       if (!open || task.id !== id) answer = NOTHING;
       id = task.id;

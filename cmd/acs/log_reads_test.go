@@ -124,7 +124,7 @@ func TestAWriteWithNoCheckpointDecodesTheLogOnce(t *testing.T) {
 	check("assume", "T-1", "first")
 	check("assume", "T-1", "second")
 	s := stateOf(t, root)
-	open := s.Tasks["T-1"].OpenAssumptions()
+	open := s.Tasks["T-1"].OpenItems()
 
 	asHuman(t)
 	check("ack", "T-1", strconv.Itoa(open[0].Seq))

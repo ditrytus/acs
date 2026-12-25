@@ -58,7 +58,7 @@ Given('a task {string} that waits for an answer and has an assumption of the dev
   world.remember(title, id);
   await world.project.acsAs('developer', id, 'assume', id, 'a default');
   await world.project.acsAs('developer', id, 'ask', id, 'which one?');
-  const assumed = (await world.project.history(id)).find((event) => event.type.endsWith('task.assumed'))!;
+  const assumed = (await world.project.history(id)).find((event) => event.type.endsWith('item.opened'))!;
   world.noted.set('assumption', assumed.sequence);
 });
 

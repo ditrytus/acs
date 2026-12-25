@@ -159,7 +159,7 @@ assert.equal(isColumnKey({ key: "]", target: { tagName: "BODY" } }), false);
 
 // A task counts under each kind that it needs, and one with no need is
 // "nothing". The block lists them in the order of the chips.
-const needy = [task("T-1", { open_question: "Which?", open_assumptions: 1 }), task("T-2", { status: "proposed", owner: "human" }), task("T-3")];
+const needy = [task("T-1", { open_question: "Which?", open_items: [{ type: "assumption", count: 1 }] }), task("T-2", { status: "proposed", owner: "human" }), task("T-3")];
 const needs = columnView(needy, {}, config, now).blocks[0];
 assert.deepEqual(needs.values.map((v) => `${v.label} ${v.count}`), ["question 1", "assumption 1", "proposal 1", "review 0", "blocked 0", "permission 0", "failed move 0", "nothing 1"]);
 assert.deepEqual([...columnView(needy, { needs: { not: ["nothing"] } }, config, now).shown], ["T-1", "T-2"]);
