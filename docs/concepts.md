@@ -294,8 +294,8 @@ An item is one thing that is open on a task until an outcome closes it. The
 an item of a type, which outcomes close it, and who chooses each. The log
 holds two events, `item.opened` and `item.closed`, and the ID of an item is
 the sequence number of the event that opened it. `acs item` opens, closes and lists
-items; see the [command reference](command-reference.md#acs-item). The one
-type that the engine also names is `assumption`, for its four commands.
+items; see the [command reference](command-reference.md#acs-item). The engine names
+one type itself, `assumption`, for its four commands.
 
 "Needs you" shows a card for each open item whose type says `show: {card:
 true}` and that the human can close. An open item of a type that the profile

@@ -84,7 +84,7 @@ caller itself:
 - a question asked or answered (`task.asked`, `task.answered`);
 - a task created;
 - an `item.closed` that objects to the item: its outcome needs a note and
-  is not for the opener, such as the rejection of an assumption;
+  its `restrict` does not name `opener`, such as the rejection of an assumption;
 - `session.waiting` (a session waits for a human in its own window);
 - `session.ended` on a task whose status is active, or with no task at
   all (a project-scope session's own end);
@@ -106,8 +106,8 @@ caller itself:
 
 Every other event is quiet: `session.started`, a passed `check.ran` or
 `action.ran`, `task.linked`, `item.opened`, an `item.closed` that does not
-object to the item (an objection is an outcome that needs a note and is not
-for the opener, such as the rejection of an assumption), a prompt
+object to the item (an objection is an outcome that needs a note and whose
+`restrict` does not name `opener`, such as the rejection of an assumption), a prompt
 acknowledgement,
 `task.edited`, and a note on a task in a `todo`, a `done`, or a frozen
 non-interrupt status.

@@ -102,11 +102,6 @@ type ItemShow struct {
 // NoteRequired reports whether the outcome needs a note.
 func (o ItemOutcome) NoteRequired() bool { return o.Note == ItemNoteRequired }
 
-// HumanCloses reports whether the human can choose the outcome.
-func (o ItemOutcome) HumanCloses() bool {
-	return slices.Contains(o.Restrict, ActorHuman) || slices.Contains(o.Restrict, ActorAny)
-}
-
 // MayCard reports whether "Needs you" can show a card for an item of the type:
 // the type says so, and an outcome can be the human's on some task.
 func (t *ItemType) MayCard() bool {

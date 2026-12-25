@@ -897,6 +897,9 @@ the types of items of the profile.
 Only a human can close an open item whose type is no longer in the profile,
 with any outcome.
 
+With a profile that declares the type `remark`, as in
+[Items](profile-reference.md#items):
+
 ```
 $ acs item open DEMO-1 remark "the port is fixed"
 DEMO-1: item #12 (remark) opened by developer
