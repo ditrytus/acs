@@ -168,6 +168,7 @@ Run `acs poll --last`, and read the record of the last pass:
 | The record shows | Meaning | Do this |
 |---|---|---|
 | `TASK: waits for room: ...` | The probe fired, and a limit is full. | Wait for the limit to have room. A later pass makes the move. |
+| `TASK: held by an item: ...` | The probe fired, and an open item [holds](profile-reference.md#holds) the move. | Close the item. A later pass makes the move. |
 | `TASK: not moved: ...` | The probe fired, but the task changed status after the pass started. | Read the task's history. A later pass runs the probes of its new status. |
 | `error: TASK: trigger NAME: ...` | The probe failed. It can fail in the tab of the relay, or in the shell of the wait, and pass in your shell. | Fix what the message names. `acs wait` prints each such error only one time, and `acs relay` prints it again only after a pass without it. |
 | `error: TASK: ...` with no trigger | The probe fired, and the move was refused: by a validator, an action or an agent limit. | Fix what the message names. When an action failed, the task is under "Needs you" ("Failed moves") with the action's output until the move is made, and the history gets a new line only when the failure differs from the last one of that move. A poll runs the action again at each pass where the trigger fires and makes the move when it passes. |

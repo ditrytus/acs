@@ -228,8 +228,11 @@ longer than the time limit of a check (see
 [`acs dashboard`](command-reference.md#acs-dashboard)). The dashboard goes on
 after such a stop, and its other writes are not stopped.
 
-Only a human can pass `--force` to `acs move`. Force skips the conditions
-and the checks of the move, which are its validators. The actions of the
+A move is also refused while an open [item](#items) holds it; the refusal
+lists the items. A transition with `ignores_holds: true` passes.
+
+Only a human can pass `--force` to `acs move`. Force skips the holds, and the
+conditions and the checks of the move, which are its validators. The actions of the
 transition run, and an action that fails refuses the move, as in a move
 without `--force`. No flag skips an action that fails: correct the cause,
 then run the move again. The one exception is an action that is not built
@@ -293,7 +296,10 @@ An item is one thing that is open on a task until an outcome closes it. The
 [profile declares the types of items](profile-reference.md#items): who opens
 an item of a type, which outcomes close it, and who chooses each. The log
 holds two events, `item.opened` and `item.closed`, and the ID of an item is
-the sequence number of the event that opened it. `acs item` opens, closes and lists
+the sequence number of the event that opened it. An item of a type with
+[`holds`](profile-reference.md#holds) refuses moves of its task while it is
+open: see [Transitions](#transitions). A move into a `done` status closes each
+open item of the task as withdrawn. `acs item` opens, closes and lists
 items; see the [command reference](command-reference.md#acs-item). The engine names
 one type itself, `assumption`, for its four commands.
 
@@ -312,14 +318,16 @@ it.
 `acs ack ID [SEQ...]` records that a human reviewed an assumption; with
 no `SEQ`, it acknowledges every open one on the task. The board lists
 every open assumption, across every task, in its "Needs you" section,
-with the `acs ack` command that clears it — even for a task that is
-already `done`.
+with the `acs ack` command that clears it. A move into a `done` status
+withdraws each open assumption of the task, so acknowledge or reject before
+that move. An assumption recorded on a task that is already `done` stays
+open.
 
 A human can also say no. `acs reject ID SEQ NOTE` rejects the open
 assumption `SEQ` and keeps `NOTE`, which is required, as the reason. The
 assumption closes and leaves "Needs you". `acs show` prints "rejected by
-human: NOTE" under it. A rejection works on a task in any status, `done`
-included. It moves nothing and starts nothing: it wakes the coordinator,
+human: NOTE" under it. A rejection works on an open assumption of a task in any
+status, `done` included. It moves nothing and starts nothing: it wakes the coordinator,
 and the coordinator decides what follows. No agent waits on an assumption.
 
 An agent type can take its own default back. `acs withdraw ID SEQ NOTE` withdraws
