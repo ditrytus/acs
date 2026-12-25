@@ -1,0 +1,150 @@
+import { expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createTaskIn, Given, Then, When } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+import { outcomeOf } from '../support/project.ts';
+import { addArchitect, firstText } from './assumptions.ts';
+import { checkOutcome } from './check.ts';
+import { appendEvents, created } from './log.ts';
+
+const openText = 'the old default holds';
+const ackedText = 'the old default was fine';
+const logBefore = new WeakMap<World, string>();
+const needs = new WeakMap<World, string>();
+
+const remarkType = `items:
+  remark:
+    description: A remark on the task.
+    args:
+      text: {kind: text, required: true, help: "What you noticed."}
+    open: {restrict: any}
+    response: none
+    show: {card: true}
+    outcomes:
+      seen: {restrict: human}
+`;
+
+const id = (world: World, title: string) => world.tasks.get(title)!;
+
+async function needsYou(world: World): Promise<string> {
+  await world.project.acs('render');
+  const board = await readFile(join(world.project.dir, 'BOARD.md'), 'utf8');
+  const start = board.indexOf('## Needs you');
+  const end = board.indexOf('\n## ', start + 1);
+  return start < 0 ? '' : board.slice(start, end < 0 ? undefined : end);
+}
+
+// openItem notes the sequence of the item that the latest open made.
+async function noteItem(world: World, task: string): Promise<void> {
+  const opened = (await world.project.history(task)).filter((e) => e.type.endsWith('item.opened'));
+  world.noted.set('item', opened.at(-1)!.sequence);
+}
+
+When('the architect records an assumption on {string}', async ({ world }, title: string) => {
+  await addArchitect(world);
+  await world.project.acsAs('architect', id(world, title), 'assume', id(world, title), firstText);
+});
+
+Then('the log has an item opened on {string} of the type {string}', async ({ world }, title: string, type: string) => {
+  const events = (await world.project.boardLog()).trimEnd().split('\n').map((line) => JSON.parse(line));
+  const opened = events.filter((e) => e.type.endsWith('.item.opened') && e.subject === id(world, title));
+  expect(opened.map((e) => e.data.type)).toEqual([type]);
+  expect(events.filter((e) => e.type.includes('task.assum'))).toEqual([]);
+});
+
+Then('the task shows the assumption as open', async ({ world }) => {
+  const shown = (await world.project.acs('show', world.current, '--history-full')).stdout;
+  expect(shown.split('\n').find((line) => line.includes(firstText))).toContain('(open)');
+});
+
+async function oldAssumptions(world: World, ...texts: string[]): Promise<void> {
+  const lines = await appendEvents(world, [
+    created('E-1', 'First'),
+    ...texts.map((text) => ({ type: 'task.assumed', subject: 'E-1', actor: 'developer', data: { text } })),
+  ]);
+  world.remember('First', 'E-1');
+  world.noted.set('old', String(Number(JSON.parse(lines[1]).sequence)));
+  world.noted.set('second', String(Number(JSON.parse(lines.at(-1)!).sequence)));
+}
+
+Given('a board whose log holds an open assumption and an acknowledged assumption in the old format', async ({ world }) => {
+  await world.project.addToProfile('legacy:\n  assumption: assumption\n');
+  await oldAssumptions(world, openText, ackedText);
+  await appendEvents(world, [{ type: 'task.assumption-acked', subject: 'E-1', actor: 'human', data: { sequences: [Number(world.noted.get('second'))] } }]);
+  logBefore.set(world, await world.project.boardLog());
+});
+
+When('the human lists what needs them', async ({ world }) => {
+  await world.project.acs('show', 'E-1');
+  needs.set(world, await needsYou(world));
+});
+
+Then('Needs you lists the open assumption and not the acknowledged one', async ({ world }) => {
+  expect(needs.get(world)).toContain(`### Assumptions`);
+  expect(needs.get(world)).toContain(`**E-1** ${openText} — assumed by developer — \`acs ack E-1 ${world.noted.get('old')}\``);
+  expect(needs.get(world)).not.toContain(ackedText);
+});
+
+Then('the log file is not changed', async ({ world }) => {
+  expect(await world.project.boardLog()).toBe(logBefore.get(world));
+});
+
+Given('a fixture profile with an item type {string} that any actor opens and the human closes with {string}', async ({ world }, _type: string, _outcome: string) => {
+  await world.project.addToProfile(remarkType);
+});
+
+When('the developer opens an item of the type {string} on {string} with the text {string}', async ({ world }, type: string, title: string, text: string) => {
+  await world.project.acsAs('developer', id(world, title), 'item', 'open', id(world, title), type, text);
+  await noteItem(world, id(world, title));
+});
+
+Then('Needs you lists {string} with {string}', async ({ world }, title: string, text: string) => {
+  expect(await needsYou(world)).toContain(`**${id(world, title)}** ${text}`);
+});
+
+When('the human closes that item with the outcome {string}', async ({ world }, outcome: string) => {
+  await world.project.acs('item', 'close', world.current, world.noted.get('item')!, outcome);
+});
+
+Given('a board whose log holds an assumption in the old format', async ({ world }) => {
+  await oldAssumptions(world, openText);
+});
+
+Given('a profile that names no type for old assumptions', async ({ world }) => {
+  expect(await readFile(join(world.project.dir, 'profile.yaml'), 'utf8')).not.toContain('legacy:');
+});
+
+Then('the check fails and names the old assumptions', async ({ world }) => {
+  const outcome = checkOutcome(world);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stdout + outcome.stderr).toContain('old assumption events');
+  expect(outcome.stdout + outcome.stderr).toContain('legacy:');
+});
+
+Given('a task {string} in in-development with an open item of the type {string}', async ({ world }, title: string, type: string) => {
+  await world.project.addToProfile(remarkType);
+  await createTaskIn(world, title, 'in-development');
+  await world.project.acsAs('developer', world.current, 'item', 'open', world.current, type, 'the port is fixed');
+  await noteItem(world, world.current);
+});
+
+Given('the profile no longer declares {string}', async ({ world }, _type: string) => {
+  await world.project.replaceInProfile(remarkType, '');
+});
+
+Then('the output names {string} and the item', async ({ world }, title: string) => {
+  const outcome = checkOutcome(world);
+  expect(outcome.stdout + outcome.stderr).toContain(`${id(world, title)} #${world.noted.get('item')}`);
+});
+
+Then('the developer cannot close the item', async ({ world }) => {
+  const outcome = await outcomeOf(world.project.acsAs('developer', world.current, 'item', 'close', world.current, world.noted.get('item')!, 'seen'));
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain('only a human');
+});
+
+Then('the human can close the item', async ({ world }) => {
+  await world.project.acs('item', 'close', world.current, world.noted.get('item')!, 'seen');
+  expect((await world.project.acs('item', 'list', world.current)).stdout).not.toContain(`#${world.noted.get('item')}`);
+});

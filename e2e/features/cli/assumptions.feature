@@ -1,5 +1,11 @@
 Feature: the author of an assumption can withdraw it
 
+  Scenario: an assumption is written as an item
+    Given a task "First" in draft
+    When the architect records an assumption on "First"
+    Then the log has an item opened on "First" of the type "assumption"
+    And the task shows the assumption as open
+
   Scenario: the role that assumed withdraws its assumption
     Given a task "First" in draft with an assumption by the architect
     When the architect withdraws that assumption with the note "the plan changed"
