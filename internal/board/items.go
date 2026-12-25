@@ -364,8 +364,10 @@ func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note stri
 		if o.NoteRequired() && note == "" {
 			return eventlog.Event{}, fmt.Errorf("the outcome %q needs a note that says why", outcome)
 		}
-		for _, r := range o.Route {
-			deliver = append(deliver, r.To)
+		if p.hasSessions() {
+			for _, r := range o.Route {
+				deliver = append(deliver, r.To)
+			}
 		}
 	}
 	if !item.Open() {

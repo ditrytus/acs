@@ -86,6 +86,9 @@ caller itself:
 - a task created;
 - an `item.closed` that objects to the item: its outcome needs a note and
   its `restrict` does not name `opener`, such as the rejection of an assumption;
+- the first failed attempt to [deliver a pointer](profile-reference.md#route)
+  (`item.delivered`). A later failure of the same pointer is quiet. The
+  delivery itself needs no step of the coordinator;
 - `session.waiting` (a session waits for a human in its own window);
 - `session.ended` on a task whose status is active, or with no task at
   all (a project-scope session's own end);
@@ -109,7 +112,7 @@ Every other event is quiet: `session.started`, a passed `check.ran` or
 `action.ran`, `task.linked`, `item.opened`, an `item.closed` that does not
 object to the item (an objection is an outcome that needs a note and whose
 `restrict` does not name `opener`, such as the rejection of an assumption), a prompt
-acknowledgement,
+acknowledgement, an `item.delivered` that is not a first failure,
 `task.edited`, and a note on a task in a `todo`, a `done`, or a frozen
 non-interrupt status.
 

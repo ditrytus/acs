@@ -177,8 +177,8 @@ type Profile struct {
 	// document and origin no longer distinguish once two levels both
 	// touch the same agent type.
 	levels []chainLevel
-	// rootRoutes is [rootRoutes] of levels.
-	rootRoutes map[string]bool
+	// rootItems is the types of items as the built-in root alone declares them.
+	rootItems map[string]*ItemType
 
 	// origin maps a document entry that [recordOrigin] tracks — a
 	// top-level scalar, "agents.NAME", "resources.NAME", "task_types.NAME",
@@ -703,7 +703,13 @@ func parse(data []byte, path string, allowMissingScripts bool, file *Unwritten) 
 	p.merged = merged
 	p.origin = origin
 	p.levels = chain
-	p.rootRoutes = rootRoutes(chain)
+	var rootLevel struct {
+		Items map[string]*ItemType `yaml:"items"`
+	}
+	if err := root.node.Decode(&rootLevel); err != nil {
+		return nil, fmt.Errorf("built-in root profile: %w", err)
+	}
+	p.rootItems = rootLevel.Items
 	p.chain = make([]string, len(chain))
 	for i, l := range chain {
 		p.chain[i] = l.path
@@ -714,40 +720,6 @@ func parse(data []byte, path string, allowMissingScripts bool, file *Unwritten) 
 		return nil, err
 	}
 	return &p, nil
-}
-
-// rootRoutes names, as "type.outcome", each route that the built-in root, the
-// first level of chain, declares and no later level writes again.
-func rootRoutes(chain []chainLevel) map[string]bool {
-	routes := func(level chainLevel) []string {
-		var found []string
-		items := mappingValue(level.node, "items")
-		if items == nil {
-			return nil
-		}
-		for i := 0; i+1 < len(items.Content); i += 2 {
-			outcomes := mappingValue(items.Content[i+1], "outcomes")
-			if outcomes == nil {
-				continue
-			}
-			for j := 0; j+1 < len(outcomes.Content); j += 2 {
-				if mappingValue(outcomes.Content[j+1], "route") != nil {
-					found = append(found, items.Content[i].Value+"."+outcomes.Content[j].Value)
-				}
-			}
-		}
-		return found
-	}
-	own := map[string]bool{}
-	for _, name := range routes(chain[0]) {
-		own[name] = true
-	}
-	for _, level := range chain[1:] {
-		for _, name := range routes(level) {
-			delete(own, name)
-		}
-	}
-	return own
 }
 
 // readStatusOrder records the declared order of statuses, which a Go map

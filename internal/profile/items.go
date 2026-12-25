@@ -315,10 +315,18 @@ func (p *Profile) hasStatus(name string) bool {
 	return false
 }
 
-// validateRoute checks the route of one outcome. The else of a route that only
-// the built-in root declares may name an agent type that the profile does not
-// have, because the root cannot know which agent types a project has.
-func (p *Profile) validateRoute(add func(string, ...any), where string, route []ItemRoute, fromRoot bool) {
+// rootRoute is the route that the built-in root gives the outcome.
+func (p *Profile) rootRoute(typ, outcome string) []ItemRoute {
+	if t := p.rootItems[typ]; t != nil {
+		return t.Outcomes[outcome].Route
+	}
+	return nil
+}
+
+// validateRoute checks the route of one outcome. An entry that is one of
+// builtin, the route of the built-in root, may have an else that the profile
+// does not have, because the root cannot know which agent types a project has.
+func (p *Profile) validateRoute(add func(string, ...any), where string, route, builtin []ItemRoute) {
 	known := func(word string) bool {
 		_, ok := p.Agents[word]
 		return ok || word == ActorOpener || word == ActorOwner
@@ -334,7 +342,7 @@ func (p *Profile) validateRoute(add func(string, ...any), where string, route []
 			add("%s: to %q is there twice", where, r.To)
 		}
 		seen[r.To] = true
-		if r.Else != "" && !known(r.Else) && !fromRoot {
+		if r.Else != "" && !known(r.Else) && !slices.Contains(builtin, r) {
 			add("%s: else %q is not an agent type, opener or owner", where, r.Else)
 		}
 	}
@@ -444,7 +452,7 @@ func (p *Profile) validateItems() []error {
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
 			names(where, name, o.Command, o.Flag)
-			p.validateRoute(add, where+".route", o.Route, p.rootRoutes[name+"."+outcome])
+			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
 			if o.Note != "" && o.Note != ItemNoteRequired {
 				add("%s: note %q is not known (known: %s)", where, o.Note, ItemNoteRequired)
 			}

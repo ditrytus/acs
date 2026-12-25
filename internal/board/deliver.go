@@ -121,6 +121,15 @@ func (p *Project) Undelivered(t *Task) []Undelivered {
 	return out
 }
 
+// hasSessions reports whether the backend of the caller has sessions that a
+// pointer can reach. With ACS_BACKEND=none it has none, so a close owes no
+// pointer. A backend that cannot be chosen leaves the pointer owed, and the
+// attempt records why.
+func (p *Project) hasSessions() bool {
+	b, err := p.chooseSpawnBackend()
+	return err != nil || b.Name() != NoneBackendName
+}
+
 // deliverAdded gives the pointers that the item.closed events of added owe.
 func (p *Project) deliverAdded(added []eventlog.Event) {
 	for _, e := range added {
@@ -135,7 +144,7 @@ func (p *Project) deliverAdded(added []eventlog.Event) {
 // not final. It is best effort, as [Project.runDeferredReturns] is.
 func (p *Project) runDeliveries(read stateReader) {
 	s, err := read()
-	if err != nil {
+	if err != nil || !p.hasSessions() {
 		return
 	}
 	for _, id := range s.Order {
@@ -205,10 +214,6 @@ func (p *Project) attempt(ctx context.Context, s *State, t *Task, item *Item, to
 	}
 	d.Role = p.recipient(t, item, r)
 	b, err := p.chooseSpawnBackend()
-	if err == nil && b.Name() == NoneBackendName {
-		d.Result = resultSkipped + "ACS_BACKEND=none"
-		return d
-	}
 	if err == nil {
 		d.Session, err = p.send(ctx, b, s, t, d.Role, p.pointer(t, item, r.Say))
 	}

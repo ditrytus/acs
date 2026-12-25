@@ -219,7 +219,10 @@ the reason beside each one that is blocked. A transition that an open item
 [holds](profile-reference.md#holds) names each such item. `-o` (or `--output`) defaults
 to `text`.
 `--history-full` also prints the old and the new value of each field an
-edit changed, and the full old body. `--sections` picks, and orders, the
+edit changed, and the full old body. For each pointer that the engine could
+not [deliver](profile-reference.md#route), the header has a line
+`not delivered: TYPE #SEQ OUTCOME to ROLE: WHY`, and `-o json` has the list
+`undelivered`. `--sections` picks, and orders, the
 sections the text or structured output prints — see
 [`acs show`'s sections and color](#acs-shows-sections-and-color), below.
 
@@ -866,7 +869,11 @@ Human only. Rejects the open assumption `SEQ` of a task, with a note that
 says why. The note is required. The assumption closes with the outcome
 `reject`, and `acs show`
 prints the note under it. The task can be in any status, `done` included.
-The command moves nothing. It is a waking event for the coordinator.
+The command moves nothing. It is a waking event for the coordinator. The
+command also gives a pointer to the session that the
+[route](profile-reference.md#route) of the outcome names, and can resume or
+start that session. A failed delivery does not fail the command: `acs show`
+lists it.
 
 ```
 $ acs reject DEMO-1 12 "use the project timeout, not a fixed 10 minutes"
