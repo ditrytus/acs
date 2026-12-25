@@ -68,8 +68,9 @@ func TestHandleMoveTakesTheNamedTransition(t *testing.T) {
 // leaves.
 func TestTaskListCarriesTheFailedMove(t *testing.T) {
 	s, id := newFixtureServer(t)
+	const stored = `action "free-worktree" failed: exit code 1: the worktree has changes`
 	appendRawEvent(t, s.hub.project(), board.TypeActionRan, id, "coordinator", board.ActionRan{
-		Action: "free-worktree", Error: "the worktree has changes", On: "merged", To: "done",
+		Action: "free-worktree", Error: stored, On: "merged", To: "done",
 	})
 
 	failed := func() *failedMoveView {
@@ -94,7 +95,7 @@ func TestTaskListCarriesTheFailedMove(t *testing.T) {
 		return nil
 	}
 
-	want := failedMoveView{On: "merged", To: "done", Action: "free-worktree", Output: "the worktree has changes"}
+	want := failedMoveView{On: "merged", To: "done", Action: "free-worktree", Output: stored}
 	if got := failed(); got == nil || *got != want {
 		t.Fatalf("failed_move = %+v, want %+v", got, want)
 	}

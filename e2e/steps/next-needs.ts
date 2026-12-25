@@ -115,15 +115,6 @@ Then('the Needs you block lists "failed move" with the count {int} and "nothing"
   await world.next.expectCount('needs', 'nothing', nothing);
 });
 
-When('the human opens the view {string} of the new dashboard', async ({ world }, name: string) => {
-  await world.next.open(await world.dashboardUrl());
-  await world.next.openView(name);
-});
-
-Then('the badge counts {int}', async ({ world }, count: number) => {
-  await world.next.expectBadge(count);
-});
-
 Then('the row of {string} has no chip {string}', async ({ world }, title: string, chip: string) => {
   await world.next.expectNoChip(world.tasks.get(title)!, chip);
 });

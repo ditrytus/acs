@@ -42,11 +42,11 @@ assert.deepEqual(
 assert.deepEqual(labels({ sessions: [session("closed"), session("ended"), session("started"), session("waiting", { process_gone: true })] }), []);
 
 // A failed triggered move says the move, the action and what it printed.
-const failed = { on: "merged", to: "done", action: "free-worktree", output: "the worktree has changes" };
+const failed = { on: "merged", to: "done", action: "free-worktree", output: 'action "free-worktree" failed: exit code 1: the worktree has changes' };
 assert.deepEqual(labels({ failed_move: failed }), ["failed move:failed move"]);
 assert.equal(
   needsOf(task({ status: "human-review", failed_move: failed }), now)[0].title,
-  "human-review -> done (on merged): the action free-worktree failed\nthe worktree has changes",
+  'human-review -> done (on merged), action free-worktree\naction "free-worktree" failed: exit code 1: the worktree has changes',
 );
 
 // More than one need, in the order of the chips.

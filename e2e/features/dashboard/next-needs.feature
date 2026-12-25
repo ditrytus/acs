@@ -78,9 +78,10 @@ Feature: what needs the human on the new dashboard
     Given a task "First" in development whose trigger fires and whose move has an action that fails with "the worktree has changes"
     And a task "Quiet" in development
     And the board is polled
-    When the human opens the view "Needs you" of the new dashboard
+    When the human opens the new dashboard
+    And the human opens the view "Needs you"
     Then the list shows "First" and not "Quiet"
-    And the badge counts 1
+    And the page sets the app's badge to 1
 
   Scenario: a failed move that is made leaves no chip
     Given a task "First" in human-review whose trigger fires and whose move has an action that fails with "the worktree has changes"

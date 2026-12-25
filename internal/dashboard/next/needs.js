@@ -37,6 +37,6 @@ export function needsOf(task, now, lost) {
     needs.push(need("permission", said.waits || "permission", `${said.agent} ${MARKS.waiting.title}${said.waits ? `: ${said.waits}` : ""}`));
   }
   const failed = task.failed_move;
-  if (failed) needs.push(need("failed move", "failed move", `${task.status} -> ${failed.to} (on ${failed.on}): the action ${failed.action} failed\n${failed.output}`));
+  if (failed) needs.push(need("failed move", "failed move", `${task.status} -> ${failed.to} (on ${failed.on}), action ${failed.action}\n${failed.output}`));
   return needs;
 }
