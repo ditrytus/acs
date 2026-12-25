@@ -36,7 +36,7 @@ func newDeliveryFixture(t *testing.T) *deliveryFixture {
 	procStart := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{4242: procStart})
 	task := spawnableTask(t, p, "in-progress")
-	item, err := p.OpenItem(developer, task.ID, task.ID, "assumption", map[string]string{"text": "the old port"})
+	item, err := p.OpenItem(developer, task.ID, task.ID, "assumption", map[string]string{"text": "the old port"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
