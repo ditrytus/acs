@@ -6,8 +6,6 @@ export const WORDS = {
   move: "Moving…",
   note: "Adding…",
   answer: "Answering…",
-  ack: "Acknowledging…",
-  object: "Rejecting…",
   close: "Closing…",
   open: "Opening…",
 };
@@ -32,9 +30,9 @@ function cut(name) {
 // about request: its action, the time since it was sent, and running, the check
 // or the script that the server runs for it, when the server says one. A young
 // request has no line, and the result is then "".
-export function elapsedLine({ action, since, running }, now) {
+export function elapsedLine({ action, word, since, running }, now) {
   const ms = now - since;
   if (ms < SAY_AFTER) return "";
   if (running?.name) return `a ${running.kind} runs (${cut(running.name)}), ${took(ms)}`;
-  return `${WORDS[action].slice(0, -1)} for ${took(ms)}`;
+  return `${(word || WORDS[action]).slice(0, -1)} for ${took(ms)}`;
 }

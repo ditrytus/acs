@@ -234,7 +234,16 @@ is drawn are read from the profile each time, so a changed type applies to the
 open items at once.
 
 `acs assume`, `ack`, `reject` and `withdraw` open and close items of the type
+that [`legacy:`](#legacy) names for `assumption`, else of the type
 `assumption`.
+
+`acs item help` prints `when` and `roles`; nothing else reads them yet.
+
+A type cannot have a name that the dashboard page uses for a kind of its own:
+`answer`, `blocked`, `move`, `note`, `nothing`, `permission`, `proposal`,
+`question`, `review` or `status`. `opener` is not a name for `open.restrict`.
+A profile that removes the type of the four commands (`items: {assumption:
+null}`) stops `acs assume`, `ack`, `reject` and `withdraw`.
 
 ## Legacy
 

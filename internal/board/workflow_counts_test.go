@@ -80,7 +80,7 @@ func TestWorkflowCountsPerWorkflow(t *testing.T) {
 	mustAsk(t, p, human, asked.ID, "Ship it as is, or wait for the fix?")
 
 	assumed := mustCreateType(t, p, "delivery: assumed", "feature")
-	if err := p.AssumeTask(developer, assumed.ID, "assuming the default config, because none was given"); err != nil {
+	if err := p.AssumeTask(developer, "", assumed.ID, "assuming the default config, because none was given"); err != nil {
 		t.Fatal(err)
 	}
 

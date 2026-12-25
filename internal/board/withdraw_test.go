@@ -17,7 +17,7 @@ var architectActor = Actor{Name: "architect", Session: "s-arch"}
 func assumed(t *testing.T, p *Project) (string, int) {
 	t.Helper()
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	return task.ID, taskState(t, p, task.ID).Items[0].Seq
@@ -130,7 +130,7 @@ func TestOnlyTheHumanWithdrawsTheHumansAssumption(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(human, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(human, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := taskState(t, p, task.ID).Items[0].Seq
@@ -147,7 +147,7 @@ func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	id, first := assumed(t, p)
-	if err := p.AssumeTask(developer, id, "assuming B"); err != nil {
+	if err := p.AssumeTask(developer, "", id, "assuming B"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.WithdrawAssumption(developer, id, id, first, "out of date"); err != nil {

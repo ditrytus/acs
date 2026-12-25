@@ -39,8 +39,17 @@ const (
 // [Profile.Legacy].
 const LegacyAssumption = "assumption"
 
-// legacyKinds are the kinds of old events that the engine translates to items.
-var legacyKinds = []string{LegacyAssumption}
+// ErrNotImplemented identifies a profile feature that the engine parses but
+// does not do yet.
+var ErrNotImplemented = errors.New("not implemented yet")
+
+// legacyOutcomes gives, for each kind of old events that the engine translates
+// to items, the outcomes that the type which takes them must have.
+var legacyOutcomes = map[string][]string{LegacyAssumption: {"acknowledge", "reject", "withdraw"}}
+
+// pageKinds are the kinds of needs, cards and notes that the dashboard page has
+// itself: a type of items with one of these names would be drawn as two things.
+var pageKinds = []string{"answer", "blocked", "move", "note", "nothing", "permission", "proposal", "question", "review", "status"}
 
 // An ItemType is a kind of thing that can be open on a task until an outcome
 // closes it.
@@ -98,26 +107,20 @@ func (o ItemOutcome) HumanCloses() bool {
 	return slices.Contains(o.Restrict, ActorHuman) || slices.Contains(o.Restrict, ActorAny)
 }
 
-// CardOutcomes returns the names of the outcomes that a card of the type
-// offers to the human, sorted: the ones that the human can choose and that are
-// not for the opener to choose, such as a withdrawal. A type whose every
-// outcome of the human is also the opener's offers them all.
-func (t *ItemType) CardOutcomes() []string {
-	var own, all []string
-	for _, name := range slices.Sorted(maps.Keys(t.Outcomes)) {
-		o := t.Outcomes[name]
-		if !o.HumanCloses() {
-			continue
-		}
-		all = append(all, name)
-		if !slices.Contains(o.Restrict, ActorOpener) {
-			own = append(own, name)
+// MayCard reports whether "Needs you" can show a card for an item of the type:
+// the type says so, and an outcome can be the human's on some task.
+func (t *ItemType) MayCard() bool {
+	if !t.Show.Card {
+		return false
+	}
+	for _, o := range t.Outcomes {
+		if slices.ContainsFunc(o.Restrict, func(a string) bool {
+			return a == ActorHuman || a == ActorAny || a == ActorOwner || a == ActorOpener
+		}) {
+			return true
 		}
 	}
-	if len(own) == 0 {
-		return all
-	}
-	return own
+	return false
 }
 
 // validateItems checks the item types and the legacy map.
@@ -155,20 +158,26 @@ func (p *Profile) validateItems() []error {
 		if !transitionNamePattern.MatchString(name) {
 			add("%s: the name must match %s", at, transitionNamePattern)
 		}
+		if slices.Contains(pageKinds, name) {
+			add("%s: the dashboard page has a kind of its own with the name %q; use another name", at, name)
+		}
 		for _, arg := range slices.Sorted(maps.Keys(t.Args)) {
 			if !transitionNamePattern.MatchString(arg) {
 				add("%s.args.%s: the name must match %s", at, arg, transitionNamePattern)
 			}
 			if kind := t.Args[arg].Kind; kind != ItemArgText {
-				errs = append(errs, fmt.Errorf("%s.args.%s: the kind %q is %w (known: %s)", at, arg, kind, errItemFeature, ItemArgText))
+				errs = append(errs, fmt.Errorf("%s.args.%s: the kind %q is %w (known: %s)", at, arg, kind, ErrNotImplemented, ItemArgText))
 			}
 		}
 		actors(at+".open", t.Open.Restrict)
+		if slices.Contains(t.Open.Restrict, ActorOpener) {
+			add("%s.open: restrict %q names nobody: an item has no opener before it is open", at, ActorOpener)
+		}
 		roles(at+".open", t.Open.Roles)
 		switch t.Response {
 		case "", ItemResponseNone, ItemResponseText:
 		default:
-			errs = append(errs, fmt.Errorf("%s: the response %q is %w (known: %s, %s)", at, t.Response, errItemFeature, ItemResponseNone, ItemResponseText))
+			errs = append(errs, fmt.Errorf("%s: the response %q is %w (known: %s, %s)", at, t.Response, ErrNotImplemented, ItemResponseNone, ItemResponseText))
 		}
 		if len(t.Outcomes) == 0 {
 			add("%s: the type has no outcome", at)
@@ -187,17 +196,21 @@ func (p *Profile) validateItems() []error {
 		}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(p.Legacy)) {
-		if !slices.Contains(legacyKinds, kind) {
-			errs = append(errs, fmt.Errorf("legacy.%s: the kind is %w (known: %s)", kind, errItemFeature, legacyKinds[0]))
+		outcomes, known := legacyOutcomes[kind]
+		if !known {
+			errs = append(errs, fmt.Errorf("legacy.%s: the kind is %w (known: %s)", kind, ErrNotImplemented, LegacyAssumption))
 			continue
 		}
-		if _, ok := p.Items[p.Legacy[kind]]; !ok {
+		typ := p.Items[p.Legacy[kind]]
+		if typ == nil {
 			add("legacy.%s: %q is not a type of items", kind, p.Legacy[kind])
+			continue
+		}
+		for _, outcome := range outcomes {
+			if _, ok := typ.Outcomes[outcome]; !ok {
+				add("legacy.%s: the type %q has no outcome %q, which an old event closes an item with", kind, p.Legacy[kind], outcome)
+			}
 		}
 	}
 	return errs
 }
-
-// errItemFeature ends the error of a key of an item type that the engine does
-// not know.
-var errItemFeature = errors.New("not implemented yet")

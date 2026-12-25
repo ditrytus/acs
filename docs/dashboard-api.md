@@ -121,7 +121,7 @@ On the selected row, `m` opens the box of the first of the task's `moves`, in th
 
 ### A request in progress
 
-While a request of the page has no answer, the button that sent it shows a spinner and the word for what it does: `Moving…`, `Adding…`, `Answering…`, `Acknowledging…`, `Rejecting…` or `Opening…`. With the "reduce motion" setting of the system, the spinner is a still mark. The entry of a role in the header keeps its name, and the spinner takes the place of its mark.
+While a request of the page has no answer, the button that sent it shows a spinner and the word for what it does: `Moving…`, `Adding…`, `Answering…`, `Opening…`, or for the close of an item `Closing…` (for an assumption, `Acknowledging…` or `Rejecting…`). With the "reduce motion" setting of the system, the spinner is a still mark. The entry of a role in the header keeps its name, and the spinner takes the place of its mark.
 
 The button takes no second press, and it keeps the focus. The text field of the box or of the card is dimmed, and you cannot change it. While the request runs, `Cancel` of a box reads `Close`: it closes the box and does not stop the request. After two seconds, the line under the text field says how long the request has run, and counts. When the server runs a check or a script for the move ([`GET /api/tasks/{id}/running`](#get-apitasksidrunning)), the line names it, for example `a check runs (make test), 40s`.
 
@@ -156,11 +156,11 @@ A new event shows in the open tab without a reload. When you have scrolled the d
 Between the links and the tabs, the detail has one card for each thing that waits for you, in this order:
 
 1. Each open question: the question, a box and **Answer**. An empty box sends nothing.
-2. Each open item of a type that has a card: its text, a box and a button for each outcome that you can choose. For an assumption, these are **Acknowledge** and **Object with this text**. An objection is `reject` with the text of the box as its note; an empty box sends nothing. A card of a type with `response: text` asks for an answer: each of its buttons sends the text of the box as the note.
+2. Each open item of a type that has a card: its text, a box and a button for each outcome that you can choose and that is not for the opener, such as a withdrawal (see [Items](profile-reference.md#items)). For an assumption, these are **Acknowledge** and **Object with this text**. An objection is `reject` with the text of the box as its note; an empty box sends nothing. A card of a type with `response: text` asks for an answer: each of its buttons sends the text of the box as the note.
 3. A status that you own (a proposal, a review or a blocked task): a box for a note and the first three moves. A move that needs a note is not sent without one.
 4. Each session that waits in its window: a button that shows the window. You can answer a permission only in that window.
 
-In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses the main button of the card: Answer or the first move. On an item, such as an assumption, it presses **Acknowledge** when the box is empty or holds only spaces, and **Object with this text** when the box has text. The browser keeps the text of each box until the board accepts it. If the board refuses a send, the card stays with its text and shows the refusal until you leave the task.
+In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses the main button of the card: Answer or the first move. On an item with an objection, such as an assumption, it presses the other button (**Acknowledge**) when the box is empty or holds only spaces, and **Object with this text** when the box has text. On any other item, it presses the first button that needs no note, else the first button. The browser keeps the text of each box until the board accepts it. If the board refuses a send, the card stays with its text and shows the refusal until you leave the task.
 
 ### Jump to a window
 

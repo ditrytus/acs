@@ -541,7 +541,7 @@ func TestRunRejectClosesAnAssumptionAndShowPrintsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(board.Actor{Name: "developer"}, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(board.Actor{Name: "developer"}, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()

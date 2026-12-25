@@ -289,7 +289,7 @@ func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note stri
 }
 
 // GoneItems returns a line for each open item of s whose type the profile does
-// not have: it holds nothing, and only a human can close it.
+// not have: it has no card, and only a human can close it.
 func (p *Project) GoneItems(s *State) []string {
 	var lines []string
 	for _, id := range s.Order {
@@ -313,7 +313,7 @@ type ItemCount struct {
 func (p *Project) CardCounts(t *Task) []ItemCount {
 	n := map[string]int{}
 	for _, i := range t.OpenItems() {
-		if p.cardType(i) != nil {
+		if len(p.cardOutcomes(t, i)) > 0 {
 			n[i.Type]++
 		}
 	}
@@ -324,12 +324,30 @@ func (p *Project) CardCounts(t *Task) []ItemCount {
 	return out
 }
 
-// cardType returns the type of i when "Needs you" shows i as a card: the type
-// says so, and the human can close it.
-func (p *Project) cardType(i *Item) *profile.ItemType {
+// cardOutcomes returns the names of the outcomes that the card of the item i
+// of t offers to the human, sorted, and none when "Needs you" shows no card for
+// i. They are the outcomes that the human may choose on t and that are not for
+// the opener to choose, such as a withdrawal. A type whose every outcome of the
+// human is also the opener's offers them all.
+func (p *Project) cardOutcomes(t *Task, i *Item) []string {
 	typ := p.Profile.Items[i.Type]
-	if typ == nil || !typ.Show.Card || len(typ.CardOutcomes()) == 0 {
+	if typ == nil || !typ.Show.Card {
 		return nil
 	}
-	return typ
+	human := actorOnTask{Actor: Actor{Name: profile.ActorHuman}}
+	var own, all []string
+	for _, name := range slices.Sorted(maps.Keys(typ.Outcomes)) {
+		o := typ.Outcomes[name]
+		if !p.may(o.Restrict, human, t, i) {
+			continue
+		}
+		all = append(all, name)
+		if !slices.Contains(o.Restrict, profile.ActorOpener) {
+			own = append(own, name)
+		}
+	}
+	if len(own) == 0 {
+		return all
+	}
+	return own
 }

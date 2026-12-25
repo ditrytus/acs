@@ -72,7 +72,7 @@ func TestTaskDetailNotes(t *testing.T) {
 	}
 	appendEvent(board.TypeTaskReturnDeferred, "coordinator", board.TaskReturnDeferred{From: "awaiting-decision", To: "review", Reason: "the limit", Answer: "8080"})
 	appendEvent(board.TypeTaskAnswered, "system", board.TaskAnswered{From: "awaiting-decision", To: "review", Answer: "8080"})
-	ok(p.AssumeTask(developer, id, "Port 9000"))
+	ok(p.AssumeTask(developer, "", id, "Port 9000"))
 	seqs := detailOf(t, newTestServer(t, p), id).Notes
 	ok(p.RejectAssumption(human, id, seqs[len(seqs)-1].Sequence, "Use `9090`"))
 

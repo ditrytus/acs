@@ -127,6 +127,9 @@ type ItemView struct {
 type ItemChoice struct {
 	Name         string `json:"name"`
 	NoteRequired bool   `json:"note_required,omitempty"`
+	// Busy is what a button says while the close runs, empty for the usual
+	// word.
+	Busy string `json:"busy,omitempty"`
 }
 
 // NeedsYouView returns the structured shape of the "Needs you" section of
@@ -211,7 +214,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 			Verb: c.verb(), Text: c.Text(), Response: cmp.Or(c.Type.Response, profile.ItemResponseNone),
 		}
 		for _, o := range c.Outcomes {
-			iv.Outcomes = append(iv.Outcomes, ItemChoice{Name: o, NoteRequired: c.Type.Outcomes[o].NoteRequired()})
+			iv.Outcomes = append(iv.Outcomes, ItemChoice{Name: o, NoteRequired: c.Type.Outcomes[o].NoteRequired(), Busy: c.words.busy[o]})
 		}
 		v.Items = append(v.Items, iv)
 	}

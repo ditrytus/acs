@@ -83,6 +83,8 @@ caller itself:
 - a task moved, by anyone, the system included;
 - a question asked or answered (`task.asked`, `task.answered`);
 - a task created;
+- an `item.closed` that objects to the item: its outcome needs a note and
+  is not for the opener, such as the rejection of an assumption;
 - `session.waiting` (a session waits for a human in its own window);
 - `session.ended` on a task whose status is active, or with no task at
   all (a project-scope session's own end);

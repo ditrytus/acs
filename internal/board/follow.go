@@ -126,6 +126,16 @@ func (f *Follower) moveTo(p *Project, eventsOnly bool) (*Follower, error) {
 // s: it copies each task that an event names before it applies the event, and
 // shares the other tasks with s.
 func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
+	n, err := p.advanceUnexplained(s, added)
+	if err != nil {
+		return nil, p.explainFold(err)
+	}
+	return n, nil
+}
+
+// advanceUnexplained is [Project.advance] with no line of the log in its error;
+// see [Project.foldUnexplained].
+func (p *Project) advanceUnexplained(s *State, added []eventlog.Event) (*State, error) {
 	n := &State{
 		Tasks:        maps.Clone(s.Tasks),
 		Order:        slices.Clone(s.Order),
@@ -145,7 +155,7 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 			copied[e.Subject] = true
 		}
 		if err := n.apply(e); err != nil {
-			return nil, p.explainFold(&FoldError{Seq: e.Seq(), Type: e.ShortType(), Err: err})
+			return nil, &FoldError{Seq: e.Seq(), Type: e.ShortType(), Err: err}
 		}
 		if t := n.Tasks[e.Subject]; t != nil {
 			copied[e.Subject] = true

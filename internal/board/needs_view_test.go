@@ -36,7 +36,7 @@ func TestNeedsYouViewMatchesTheMarkdown(t *testing.T) {
 	mustMove(t, p, coordinator, ask.ID, "in-progress")
 	mustAsk(t, p, coordinator, ask.ID, "Use library A or library B?")
 
-	if err := p.AssumeTask(developer, rev.ID, "assuming the fix needs no migration, because the schema is unchanged"); err != nil {
+	if err := p.AssumeTask(developer, "", rev.ID, "assuming the fix needs no migration, because the schema is unchanged"); err != nil {
 		t.Fatal(err)
 	}
 

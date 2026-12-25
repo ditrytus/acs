@@ -151,6 +151,7 @@ type cardItem struct {
 	*Item
 	Type     *profile.ItemType
 	Outcomes []string
+	words    typeWords
 }
 
 // cardItems returns every open item of s whose type says that it is a card and
@@ -162,8 +163,8 @@ func (p *Project) cardItems(s *State) []cardItem {
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		for _, i := range t.OpenItems() {
-			if typ := p.cardType(i); typ != nil {
-				out = append(out, cardItem{Task: t, Item: i, Type: typ, Outcomes: typ.CardOutcomes()})
+			if outcomes := p.cardOutcomes(t, i); len(outcomes) > 0 {
+				out = append(out, cardItem{Task: t, Item: i, Type: p.Profile.Items[i.Type], Outcomes: outcomes, words: p.itemWords(i.Type)})
 			}
 		}
 	}
@@ -172,7 +173,7 @@ func (p *Project) cardItems(s *State) []cardItem {
 }
 
 // verb is the word for what the opener of the item did.
-func (c cardItem) verb() string { return cmp.Or(openedVerb[c.Item.Type], "opened") }
+func (c cardItem) verb() string { return cmp.Or(c.words.verb, "opened") }
 
 // command is the command of acs that closes the item with the first outcome
 // that needs no note, or else with the first outcome.
@@ -184,7 +185,7 @@ func (c cardItem) command() string {
 			break
 		}
 	}
-	if short, ok := shortClose[c.Item.Type][outcome]; ok {
+	if short, ok := c.words.commands[outcome]; ok {
 		return fmt.Sprintf("acs %s %s %d%s", short, c.Task.ID, c.Seq, note)
 	}
 	return fmt.Sprintf("acs item close %s %d %s%s", c.Task.ID, c.Seq, outcome, note)

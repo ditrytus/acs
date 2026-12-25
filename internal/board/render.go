@@ -150,8 +150,8 @@ func DescribeWait(e eventlog.Event) string {
 }
 
 // EventBlock returns the free text that e carries as written, newlines
-// and markup intact — a note, a question, an answer, an assumption, a stop
-// tail — or "" for an event with none. [Describe] flattens it onto one
+// and markup intact — a note, a question, an answer, the text of an item or the
+// note of its close, a stop tail — or "" for an event with none. [Describe] flattens it onto one
 // line; a page that renders it as a block reads it here.
 func EventBlock(e eventlog.Event) string {
 	switch e.ShortType() {

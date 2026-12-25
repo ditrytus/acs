@@ -34,10 +34,10 @@ func scenarioLog(t *testing.T, p *Project) {
 	if _, err := p.AnswerTask(human, Answer{ID: first.ID, Text: "green"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, first.ID, "a default"); err != nil {
+	if err := p.AssumeTask(developer, "", first.ID, "a default"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, first.ID, "another default"); err != nil {
+	if err := p.AssumeTask(developer, "", first.ID, "another default"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()

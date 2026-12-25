@@ -96,7 +96,7 @@ func e2eFixture(t *testing.T) (p *board.Project, ids map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, assumptionTask.ID, "assuming the default config, since none was given"); err != nil {
+	if err := p.AssumeTask(developer, "", assumptionTask.ID, "assuming the default config, since none was given"); err != nil {
 		t.Fatal(err)
 	}
 	ids["assumption"] = assumptionTask.ID

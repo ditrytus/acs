@@ -45,9 +45,8 @@ const MISSING = {
 function requestOf(card, action, text, move) {
   const path = taskPath(card.task);
   if (action === "answer") return [`${path}/answer`, { question: card.sequence, text: text.trim() }];
-  if (action === "ack" || action === "object" || action === "close") {
-    // An acknowledgement takes no note, also with text in the box.
-    return [`${path}/items/${card.sequence}/close`, { outcome: move.name, note: action === "ack" ? "" : text.trim() }];
+  if (action === "close") {
+    return [`${path}/items/${card.sequence}/close`, { outcome: move.name, note: move.takesNote ? text.trim() : "" }];
   }
   return [`${path}/move`, { to: move.to, transition: move.name, note: text.trim() }];
 }
@@ -58,21 +57,21 @@ function requestOf(card, action, text, move) {
 async function send(card, task, action, text = "", move) {
   const state = stateOf(card.key);
   if (sendingOf(card.key)) return;
-  const needs = move?.note_required ?? (action !== "ack" && needsText({ move }));
+  const needs = move?.note_required ?? needsText({ move });
   if (needs && !text.trim()) {
-    state.error = MISSING[action];
+    state.error = MISSING[move?.missing || action];
     state.missing = true;
     redraw();
     return;
   }
   Object.assign(state, { error: "", missing: false, card });
-  const facts = { task: card.task, action, move: move?.name, seen: () => current === card.task };
+  const facts = { task: card.task, action, move: move?.name, word: move?.busy, seen: () => current === card.task };
   try {
     await during(card.key, facts, () => post(...requestOf(card, action, text, move)));
     // An answered question or a closed item never opens again, so its
     // buttons stay disabled. A task can return to a status.
     state.sent = card.kind === "status" ? task : true;
-    if (action !== "ack") drafts.drop(card.key, text);
+    if (move?.takesNote !== false) drafts.drop(card.key, text);
   } catch (err) {
     state.closed = Boolean(err.answer?.question_closed);
     state.error = state.closed ? "This question is already closed. Your text stays here." : err.message;
@@ -134,9 +133,9 @@ function Item({ card, task, box, off, busy }) {
   const noted = card.outcomes.filter((o) => o.note_required);
   const answers = card.response === "text";
   const objects = !answers && free.length > 0 && noted.length === 1;
-  const act = (o) => (objects ? (o.note_required ? "object" : "ack") : "close");
   const label = (o) => (o.note_required && objects ? "Object with this text" : title(o.name));
-  const choose = (o) => () => off || send(card, task, act(o), box.current.value, o);
+  // Beside an objection, the other outcomes take no note.
+  const choose = (o) => () => off || send(card, task, "close", box.current.value, { ...o, takesNote: !objects || o.note_required, missing: objects ? "object" : "close" });
   const first = free[0] || noted[0];
   const keyed = () => choose(objects && box.current.value.trim() ? noted[0] : first)();
   const placeholder = answers ? "Your answer" : objects ? "Only when you object: say what to do in its place" : "A note, if you want one";
@@ -146,7 +145,7 @@ function Item({ card, task, box, off, busy }) {
     <div class="pf">
       <${Hint} card=${card}>${hint}<//>
       ${[...noted, ...free].map(
-        (o) => html`<${SendButton} key=${o.name} class=${`mini${o === first ? " pri" : ""}`} data-outcome=${o.name} busy=${sendingOf(card.key)?.move === o.name} action=${act(o)} disabled=${off} onClick=${choose(o)}>${label(o)}<//>`,
+        (o) => html`<${SendButton} key=${o.name} class=${`mini${o === first ? " pri" : ""}`} busy=${sendingOf(card.key)?.move === o.name} action="close" word=${o.busy} disabled=${off} onClick=${choose(o)}>${label(o)}<//>`,
       )}
     </div>`;
 }

@@ -61,6 +61,12 @@ func runItemOpen(dir string, args []string) error {
 	if len(pos) < 2 {
 		return errors.New("usage: acs item open ID TYPE [--arg NAME=VALUE] [--file F] [TEXT]")
 	}
+	// An argument holds text that the command records, as TEXT does.
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if _, err := recordText("", []string{values[name]}); err != nil {
+			return fmt.Errorf("--arg %s: %w", name, err)
+		}
+	}
 	if *file != "" || len(pos) > 2 {
 		text, err := recordText(*file, pos[2:])
 		if err != nil {
@@ -186,6 +192,7 @@ func writeItemHelp(w io.Writer, name string, t *profile.ItemType) {
 	if t.Open.When != "" {
 		fmt.Fprintf(w, "  when: %s\n", t.Open.When)
 	}
+	writeRoles(w, "  ", t.Open.Roles)
 	for _, arg := range slices.Sorted(maps.Keys(t.Args)) {
 		a := t.Args[arg]
 		required := ""
@@ -205,5 +212,13 @@ func writeItemHelp(w io.Writer, name string, t *profile.ItemType) {
 			fmt.Fprintf(w, ": %s", o.When)
 		}
 		fmt.Fprintln(w)
+		writeRoles(w, "    ", o.Roles)
+	}
+}
+
+// writeRoles writes the sentence that a type has for each agent type.
+func writeRoles(w io.Writer, indent string, roles map[string]string) {
+	for _, role := range slices.Sorted(maps.Keys(roles)) {
+		fmt.Fprintf(w, "%sfor %s: %s\n", indent, role, roles[role])
 	}
 }

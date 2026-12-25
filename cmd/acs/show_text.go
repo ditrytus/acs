@@ -391,7 +391,7 @@ func showHistorySection(p *board.Project, t *board.Task, describe func(eventlog.
 		// An item's id is the sequence number of the event that opened it.
 		item := t.Item(e.Seq())
 		if item != nil {
-			line += " (" + stateWord(p.ItemState(item)) + ")"
+			line += " (" + p.HistoryState(item) + ")"
 		}
 		fmt.Fprintln(&b, paint.paint(ansiDim, "  "+line))
 		if item != nil && !item.Open() && item.Note != "" {

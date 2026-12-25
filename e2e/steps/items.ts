@@ -13,8 +13,8 @@ const ackedText = 'the old default was fine';
 const logBefore = new WeakMap<World, string>();
 const needs = new WeakMap<World, string>();
 
-const remarkType = `items:
-  remark:
+const remarkType = (type = 'remark', outcome = 'seen') => `items:
+  ${type}:
     description: A remark on the task.
     args:
       text: {kind: text, required: true, help: "What you noticed."}
@@ -22,7 +22,7 @@ const remarkType = `items:
     response: none
     show: {card: true}
     outcomes:
-      seen: {restrict: human}
+      ${outcome}: {restrict: human}
 `;
 
 const id = (world: World, title: string) => world.tasks.get(title)!;
@@ -35,7 +35,7 @@ async function needsYou(world: World): Promise<string> {
   return start < 0 ? '' : board.slice(start, end < 0 ? undefined : end);
 }
 
-// openItem notes the sequence of the item that the latest open made.
+// noteItem notes the sequence of the item that the latest open made.
 async function noteItem(world: World, task: string): Promise<void> {
   const opened = (await world.project.history(task)).filter((e) => e.type.endsWith('item.opened'));
   world.noted.set('item', opened.at(-1)!.sequence);
@@ -90,8 +90,8 @@ Then('the log file is not changed', async ({ world }) => {
   expect(await world.project.boardLog()).toBe(logBefore.get(world));
 });
 
-Given('a fixture profile with an item type {string} that any actor opens and the human closes with {string}', async ({ world }, _type: string, _outcome: string) => {
-  await world.project.addToProfile(remarkType);
+Given('a fixture profile with an item type {string} that any actor opens and the human closes with {string}', async ({ world }, type: string, outcome: string) => {
+  await world.project.addToProfile(remarkType(type, outcome));
 });
 
 When('the developer opens an item of the type {string} on {string} with the text {string}', async ({ world }, type: string, title: string, text: string) => {
@@ -123,14 +123,14 @@ Then('the check fails and names the old assumptions', async ({ world }) => {
 });
 
 Given('a task {string} in in-development with an open item of the type {string}', async ({ world }, title: string, type: string) => {
-  await world.project.addToProfile(remarkType);
+  await world.project.addToProfile(remarkType(type));
   await createTaskIn(world, title, 'in-development');
   await world.project.acsAs('developer', world.current, 'item', 'open', world.current, type, 'the port is fixed');
   await noteItem(world, world.current);
 });
 
-Given('the profile no longer declares {string}', async ({ world }, _type: string) => {
-  await world.project.replaceInProfile(remarkType, '');
+Given('the profile no longer declares {string}', async ({ world }, type: string) => {
+  await world.project.replaceInProfile(remarkType(type), '');
 });
 
 Then('the output names {string} and the item', async ({ world }, title: string) => {

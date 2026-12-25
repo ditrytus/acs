@@ -14,11 +14,3 @@ func TestParseSeqs(t *testing.T) {
 		t.Error("a non-number must be an error")
 	}
 }
-
-func TestStateWord(t *testing.T) {
-	for state, want := range map[string]string{"open": "open", "acknowledged": "acked", "rejected": "rejected"} {
-		if got := stateWord(state); got != want {
-			t.Errorf("stateWord(%q) = %q, want %q", state, got, want)
-		}
-	}
-}

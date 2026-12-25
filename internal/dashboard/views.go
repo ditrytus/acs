@@ -151,7 +151,7 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
 	}
 	for _, typ := range slices.Sorted(maps.Keys(p.Profile.Items)) {
-		if p.Profile.Items[typ].Show.Card {
+		if p.Profile.Items[typ].MayCard() {
 			v.CardTypes = append(v.CardTypes, typ)
 		}
 	}

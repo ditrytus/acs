@@ -634,15 +634,6 @@ func runShow(dir string, args []string) error {
 	return renderShowText(os.Stdout, p, s, t, a, aerr, describe, sections, painter(colorOn))
 }
 
-// stateWord is the state of an item, for one line of `acs show`'s history:
-// an acknowledged item reads as acked.
-func stateWord(state string) string {
-	if state == "acknowledged" {
-		return "acked"
-	}
-	return state
-}
-
 func runPrompt(dir string, args []string) error {
 	const usage = "acs prompt ID | acs prompt --role TYPE [--status S] [--task ID] | acs prompt --diff | acs prompt --ack"
 	fs := newFlags("prompt")
@@ -1069,11 +1060,11 @@ func runAssume(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, a, err := loadWithActor(dir)
+	p, id, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
-	if err := p.AssumeTask(a, pos[0], text); err != nil {
+	if err := p.AssumeTask(id.Actor, id.Task, pos[0], text); err != nil {
 		return err
 	}
 	return afterWrite(p, false)

@@ -19,7 +19,7 @@ import (
 // ErrNotImplemented identifies a profile feature that the engine parses but
 // cannot do at this time. The engine refuses the operation. It does not skip
 // the feature, because a skipped check looks the same as a correct check.
-var ErrNotImplemented = errors.New("not implemented yet")
+var ErrNotImplemented = profile.ErrNotImplemented
 
 // State returns the current state of the project. After [Project.KeepState],
 // it reads the log again only if the log changed since the state that the
@@ -80,12 +80,23 @@ func (p *Project) read() (*State, error) {
 // workflow and the status of each task are in the profile, because a profile
 // edit can remove them.
 func (p *Project) fold(events []eventlog.Event) (*State, error) {
+	s, err := p.foldUnexplained(events)
+	if err != nil {
+		return nil, p.explainFold(err)
+	}
+	return s, nil
+}
+
+// foldUnexplained is [Project.fold] with no line of the log in its error. A
+// transaction uses it: [Project.explainFold] takes the lock of the log, which
+// the transaction holds.
+func (p *Project) foldUnexplained(events []eventlog.Event) (*State, error) {
 	if p.onFold != nil {
 		p.onFold()
 	}
 	s, err := foldWith(p.Profile.Legacy, events)
 	if err != nil {
-		return nil, p.explainFold(err)
+		return nil, err
 	}
 	if err := p.settleTasks(s, s.Order); err != nil {
 		return nil, err
@@ -223,12 +234,12 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		case fromCover && saved.state == nil:
 			return nil, eventlog.ErrReadWhole
 		case fromCover:
-			if s, err = p.advance(saved.state, events); err != nil {
+			if s, err = p.advanceUnexplained(saved.state, events); err != nil {
 				return nil, fmt.Errorf("%w: %v", eventlog.ErrReadWhole, err)
 			}
 			usedSaved = true
 		default:
-			if s, err = p.fold(events); err != nil {
+			if s, err = p.foldUnexplained(events); err != nil {
 				return nil, err
 			}
 		}
@@ -249,7 +260,10 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		},
 		Covered: func(c eventlog.Cover) { cover, covered = c, true },
 	})
-	if err == nil && covered {
+	if err != nil {
+		return added, p.explainFold(err)
+	}
+	if covered {
 		p.saveState(s, cover, saved.unusable || (saved.state != nil && !usedSaved))
 	}
 	return added, err

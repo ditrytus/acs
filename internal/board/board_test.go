@@ -752,7 +752,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
-	if err := p.AssumeTask(developer, task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -791,10 +791,10 @@ func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, task.ID, "assuming B"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming B"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AckTask(human, task.ID, nil); err != nil {
@@ -813,7 +813,7 @@ func TestAckRefusesAnAgent(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AckTask(coordinator, task.ID, nil); err == nil {
@@ -828,7 +828,7 @@ func TestAckRefusesAnUnknownSequence(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AckTask(human, task.ID, []int{999}); err == nil {
@@ -855,7 +855,7 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 	if err := p.ApproveTask(human, task.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(architect, task.ID, "assuming X, because Y"); err != nil {
+	if err := p.AssumeTask(architect, "", task.ID, "assuming X, because Y"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
@@ -866,7 +866,7 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 func TestAssumeAndAckRefuseAnUnknownTask(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	if err := p.AssumeTask(developer, "T-9", "assuming X"); err == nil {
+	if err := p.AssumeTask(developer, "", "T-9", "assuming X"); err == nil {
 		t.Error("assuming on a task that does not exist must be an error")
 	}
 	if err := p.AckTask(human, "T-9", nil); err == nil {
@@ -882,7 +882,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.AssumeTask(developer, task.ID, "rollout: the binary needs no profile change"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "rollout: the binary needs no profile change"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -1397,7 +1397,7 @@ func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
@@ -1423,7 +1423,7 @@ func TestRejectAssumptionRefusals(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	seq := mustState(t, p).Tasks[task.ID].OpenItems()[0].Seq
@@ -1449,7 +1449,7 @@ func TestRejectAssumptionOnADoneTask(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+	if err := p.AssumeTask(developer, "", task.ID, "assuming A"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {

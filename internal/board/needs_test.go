@@ -96,13 +96,13 @@ func TestNeedsYouGoldenFile(t *testing.T) {
 	mustMove(t, p, coordinator, ask.ID, "in-progress")
 	mustAsk(t, p, coordinator, ask.ID, "Use library A or library B?")
 
-	if err := p.AssumeTask(developer, rev.ID, "assuming the fix needs no migration, because the schema is unchanged"); err != nil {
+	if err := p.AssumeTask(developer, "", rev.ID, "assuming the fix needs no migration, because the schema is unchanged"); err != nil {
 		t.Fatal(err)
 	}
 
 	acked := mustCreate(t, p, "Rename the config key")
 	mustMove(t, p, human, acked.ID, "new")
-	if err := p.AssumeTask(developer, acked.ID, "assuming the old key still works for a release, because nothing said otherwise"); err != nil {
+	if err := p.AssumeTask(developer, "", acked.ID, "assuming the old key still works for a release, because nothing said otherwise"); err != nil {
 		t.Fatal(err)
 	}
 	s0, err := p.State()
@@ -118,7 +118,7 @@ func TestNeedsYouGoldenFile(t *testing.T) {
 	mustMove(t, p, coordinator, done.ID, "in-progress")
 	mustMove(t, p, coordinator, done.ID, "review")
 	mustMove(t, p, human, done.ID, "done")
-	if err := p.AssumeTask(developer, done.ID, "assuming the rollout needs no profile change, because none is named"); err != nil {
+	if err := p.AssumeTask(developer, "", done.ID, "assuming the rollout needs no profile change, because none is named"); err != nil {
 		t.Fatal(err)
 	}
 

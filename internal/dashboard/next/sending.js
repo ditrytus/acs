@@ -52,8 +52,8 @@ function tick() {
 // does not, as for the buttons that open something: those of a row hide when
 // the pointer leaves, and the menu closes. The task then has its mark, also
 // while such a button is in view.
-export async function during(key, { task = "", action, move, seen = () => false }, send) {
-  requests.set(key, { task, action, move, seen, since: Date.now() });
+export async function during(key, { task = "", action, move, word, seen = () => false }, send) {
+  requests.set(key, { task, action, move, word, seen, since: Date.now() });
   ticker ||= setInterval(tick, TICK);
   changed();
   try {
@@ -74,9 +74,9 @@ export const Spin = () => html`<span class="spin" aria-hidden="true" />`;
 // SendButton is a button that sends a request. While busy, it shows the mark and
 // the word of action, and takes no press. It is then not disabled, so that it
 // keeps the focus.
-export function SendButton({ busy, action, disabled, onClick, class: name = "", children, ...props }) {
+export function SendButton({ busy, action, word, disabled, onClick, class: name = "", children, ...props }) {
   return html`<button type="button" ...${props} class=${busy ? `${name} busy` : name} aria-busy=${busy ? "true" : null} aria-disabled=${busy ? "true" : null} disabled=${!busy && disabled} onClick=${busy ? undefined : onClick}>
-    ${busy ? html`<${Spin} />${WORDS[action]}` : children}
+    ${busy ? html`<${Spin} />${word || WORDS[action]}` : children}
   </button>`;
 }
 
