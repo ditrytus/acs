@@ -131,6 +131,10 @@ func TestAMoveIntoADoneStatusWithdrawsTheOpenItems(t *testing.T) {
 	if got := p.ItemState(task.Item(item)); got != "withdrawn" {
 		t.Errorf("state = %q, want withdrawn", got)
 	}
+	// The move closes the trace of the task, so it is the last event.
+	if last := task.events[len(task.events)-1]; last.ShortType() != TypeTaskMoved {
+		t.Errorf("last event = %s, want the move", Describe(last))
+	}
 }
 
 func TestOnlyATypeThatSaysSoLetsTheOpenerChooseTheHold(t *testing.T) {
@@ -141,9 +145,9 @@ func TestOnlyATypeThatSaysSoLetsTheOpenerChooseTheHold(t *testing.T) {
 	}
 }
 
-// An item can open after a move did its checks, while a validator or an action
-// of the move runs.
-func TestAnItemThatOpensDuringAMoveHoldsIt(t *testing.T) {
+// An item can open while a check of a move runs. The move is then refused before
+// its first action.
+func TestAnItemThatOpensDuringACheckStopsTheActions(t *testing.T) {
 	t.Parallel()
 	p, id, item := stopProject(t, leaveCurrent)
 	before, err := p.State()
@@ -151,11 +155,49 @@ func TestAnItemThatOpensDuringAMoveHoldsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	before.Tasks[id].Items = nil
-	err = tryMove(p, developer, id, Move{To: "review", read: func() (*State, error) { return before, nil }})
+	reads := 0
+	// The first read is the one that the checks start from.
+	read := func() (*State, error) {
+		if reads++; reads == 1 {
+			return before, nil
+		}
+		return p.State()
+	}
+	tr := p.Profile.Workflows["delivery"].Transitions.ByName["hand-over"]
+	if len(tr.Actions) == 0 {
+		t.Fatal("the move of this test needs an action")
+	}
+	err = tryMove(p, developer, id, Move{To: "review", read: read})
 	if err == nil || !strings.Contains(err.Error(), "held by the open item stop #") {
 		t.Errorf("move = %v, want a refusal that names item #%d", err, item)
 	}
-	if got := taskState(t, p, id).Status; got != "in-progress" {
-		t.Errorf("status = %s, want in-progress", got)
+	task := taskState(t, p, id)
+	if task.Status != "in-progress" {
+		t.Errorf("status = %s, want in-progress", task.Status)
+	}
+	for _, e := range task.events {
+		if e.ShortType() == TypeActionRan && strings.Contains(Describe(e), tr.Actions[0]) {
+			t.Errorf("an action ran: %s", Describe(e))
+		}
+	}
+}
+
+// The engine's withdrawal is no objection, also when the type gives the
+// withdrawal to the human and asks for a note.
+func TestTheWithdrawalOfADoneTaskIsNoObjection(t *testing.T) {
+	t.Parallel()
+	p, id, _ := stopProject(t, leaveCurrent)
+	p.Profile.Items["stop"].Outcomes["withdraw"] = profile.ItemOutcome{Restrict: profile.Actors{profile.ActorHuman}, Note: profile.ItemNoteRequired}
+	if err := tryMove(p, human, id, Move{To: "dropped", Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range s.Tasks[id].events {
+		if e.ShortType() == TypeItemClosed && p.objects(s, e) {
+			t.Errorf("an objection: %s", Describe(e))
+		}
 	}
 }

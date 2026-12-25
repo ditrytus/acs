@@ -90,7 +90,8 @@ type TaskCreated struct {
 // It is empty for an event that an earlier version of acs recorded, from
 // before transitions had names.
 // Override is `true` if the restrict list of the transition does not name
-// the human that did it. Forced is `true` if a human skipped the validators.
+// the human that did it. Forced is `true` if a human skipped the holds of the
+// open items and the validators.
 // On and Evidence are set only when [Project.Poll] made the move: the
 // trigger that fired, and the evidence its probe printed.
 type TaskMoved struct {

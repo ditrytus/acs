@@ -607,8 +607,12 @@ func lastSeq(events []eventlog.Event) int {
 }
 
 // objects reports whether the item.closed event e closed an item with an
-// objection: an outcome that needs a note and that is not for the opener.
+// objection: an outcome that needs a note and that is not for the opener. A
+// close by the engine is none.
 func (p *Project) objects(s *State, e eventlog.Event) bool {
+	if e.Actor == profile.ActorSystem {
+		return false
+	}
 	var d ItemClosed
 	if err := e.DecodeData(&d); err != nil {
 		return false

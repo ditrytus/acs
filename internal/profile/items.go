@@ -56,7 +56,7 @@ var ErrNotImplemented = errors.New("not implemented yet")
 
 // legacyOutcomes gives, for each kind of old events that the engine translates
 // to items, the outcomes that the type which takes them must have.
-var legacyOutcomes = map[string][]string{LegacyAssumption: {"acknowledge", "reject", "withdraw"}}
+var legacyOutcomes = map[string][]string{LegacyAssumption: {"acknowledge", "reject", ItemOutcomeWithdraw}}
 
 // pageKinds are the kinds of needs, cards and notes that the dashboard page has
 // itself: a type of items with one of these names would be drawn as two things.
@@ -83,6 +83,14 @@ type Hold struct {
 	Leave *StatusSet `yaml:"leave"`
 	// Enter refuses a move from outside the set into it.
 	Enter *StatusSet `yaml:"enter"`
+}
+
+// Set returns the key of the hold that is set, leave or enter, and its set.
+func (h Hold) Set() (key string, set *StatusSet) {
+	if h.Leave != nil {
+		return "leave", h.Leave
+	}
+	return "enter", h.Enter
 }
 
 // A StatusSet is a set of statuses of a workflow. In YAML it is the word
@@ -206,10 +214,7 @@ func (p *Profile) validateHold(at string, h Hold) []error {
 		add("%s: a hold has one of leave and enter", at)
 		return errs
 	}
-	key, set := "leave", h.Leave
-	if set == nil {
-		key, set = "enter", h.Enter
-	}
+	key, set := h.Set()
 	switch {
 	case set.Current:
 	case set.Category != "":

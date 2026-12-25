@@ -1,11 +1,14 @@
 package board
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // probeUntil is a probe body that ends when cond is true, and fails after a
@@ -245,5 +248,38 @@ func TestPollAsksForAProcessStartTimeOnce(t *testing.T) {
 	// Each call starts a process, so a pass asks only for its own.
 	if calls != 1 {
 		t.Errorf("calls = %d, want 1", calls)
+	}
+}
+
+func TestPollRecordsAMoveThatAnItemHolds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	pollScript(t, dir, "fire.sh", "exit 0")
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(heldPollProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := newProject(t, path)
+	stop := remarkType(profile.ActorHuman)
+	stop.Holds = []profile.Hold{leaveCurrent}
+	p.Profile.Items = map[string]*profile.ItemType{"stop": stop}
+	task := mustCreate(t, p, "first")
+	item, err := p.OpenItem(human, "", task.ID, "stop", map[string]string{"text": "wait here"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res := mustPoll(t, p)
+
+	pass, _ := mustLastPoll(t, p)
+	if len(res.Errors) != 0 || len(pass.Moves) != 0 || len(pass.Held) != 1 {
+		t.Fatalf("errors = %v, record = %+v", res.Errors, pass)
+	}
+	want := fmt.Sprintf("%s: held by an item: %s -> back (on fire): held by the open item stop #%d: wait here", task.ID, task.Status, item)
+	if h := pass.Held[0]; !h.ByItem || h.String() != want {
+		t.Errorf("Held = %+v, line %q, want %q", h, h, want)
+	}
+	if want := "0 errors, 0 moves wait for room, 1 held by items"; !strings.Contains(pass.Summary(), want) {
+		t.Errorf("Summary = %q, want %q", pass.Summary(), want)
 	}
 }

@@ -118,7 +118,8 @@ func (s *State) applyItem(e eventlog.Event) error {
 }
 
 // ItemState is "open", or the word of the profile for the outcome that closed
-// the item; the name of the outcome when the profile has no such word.
+// the item. When the profile has no such word, it is "withdrawn" for the
+// outcome withdraw, else the name of the outcome.
 func (p *Project) ItemState(i *Item) string {
 	if i.Open() {
 		return itemOpen

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -9,8 +10,13 @@ import (
 )
 
 // A holdError is the refusal of a move that open items hold, and that no
-// validator refuses. Its errors can also name full limits.
-type holdError struct{ waitError }
+// validator refuses: one error for each item, and one for each full limit.
+type holdError struct{ errs []error }
+
+func (e holdError) Error() string { return errors.Join(e.errs...).Error() }
+
+// Unwrap returns the errors of the refusal.
+func (e holdError) Unwrap() []error { return e.errs }
 
 // held returns a line for each open item of t that holds the move tr. The
 // type of an item is read from the profile now, so a change of the type

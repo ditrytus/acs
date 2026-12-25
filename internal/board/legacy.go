@@ -62,7 +62,7 @@ func translate(e eventlog.Event, legacy map[string]string) ([]eventlog.Event, er
 		if err := e.DecodeData(&d); err != nil {
 			return nil, err
 		}
-		return one(TypeItemClosed, &ItemClosed{Item: d.Sequence, Outcome: outcomeWithdraw, Note: d.Note})
+		return one(TypeItemClosed, &ItemClosed{Item: d.Sequence, Outcome: profile.ItemOutcomeWithdraw, Note: d.Note})
 	}
 	return nil, fmt.Errorf("%s is not an old event", e.ShortType())
 }

@@ -199,7 +199,7 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		return
 	}
 	switch e.ShortType() {
-	case board.TypeSessionSpawned, board.TypeActionRan, board.TypeCheckRan, board.TypeApprovalGiven, board.TypeSessionClosed:
+	case board.TypeSessionSpawned, board.TypeActionRan, board.TypeCheckRan, board.TypeApprovalGiven, board.TypeSessionClosed, board.TypeItemClosed:
 	case board.TypeTaskMoved:
 	default:
 		t.spawned = nil

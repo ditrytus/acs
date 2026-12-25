@@ -17,7 +17,6 @@ const (
 	assumptionType     = "assumption"
 	outcomeAcknowledge = "acknowledge"
 	outcomeReject      = "reject"
-	outcomeWithdraw    = "withdraw"
 )
 
 // typeWords is what the engine says about the type of the four commands, which
@@ -35,7 +34,7 @@ type typeWords struct {
 }
 
 var assumptionWords = typeWords{
-	commands: map[string]string{outcomeAcknowledge: "ack", outcomeReject: "reject", outcomeWithdraw: "withdraw"},
+	commands: map[string]string{outcomeAcknowledge: "ack", outcomeReject: "reject", profile.ItemOutcomeWithdraw: "withdraw"},
 	verb:     "assumed",
 	busy:     map[string]string{outcomeAcknowledge: "Acknowledging…", outcomeReject: "Rejecting…"},
 	history:  map[string]string{outcomeAcknowledge: "acked"},
@@ -151,7 +150,7 @@ func (p *Project) WithdrawAssumption(a Actor, session, id string, seq int, note 
 	if note == "" {
 		return errors.New("the withdrawal needs a note that says why")
 	}
-	return p.closeAssumption(a, session, id, seq, outcomeWithdraw, note)
+	return p.closeAssumption(a, session, id, seq, profile.ItemOutcomeWithdraw, note)
 }
 
 func (p *Project) closeAssumption(a Actor, session, id string, seq int, outcome, note string) error {

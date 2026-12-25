@@ -25,8 +25,8 @@ const remarkType = (type = 'remark', outcome = 'seen') => `items:
       ${outcome}: {restrict: human}
 `;
 
-// The types of items of the scenarios, by name. Each has the outcomes of
-// remarkType, and a withdrawal.
+// heldType is a type of items with a hold. It has the outcome of remarkType,
+// and a withdrawal.
 const heldType = (type: string, holds: string, open = '{restrict: any}') => `items:
   ${type}:
     description: A thing that holds the task.
@@ -40,6 +40,7 @@ const heldType = (type: string, holds: string, open = '{restrict: any}') => `ite
       withdraw: {restrict: [opener, human], note: required, done: withdrawn}
 `;
 
+// The types of items of the scenarios, by name.
 const itemTypes: Record<string, string> = {
   stop: heldType('stop', '{leave: current}'),
   gate: heldType('gate', '{enter: {category: active}}'),

@@ -194,10 +194,7 @@ func writeItemHelp(w io.Writer, name string, t *profile.ItemType) {
 	fmt.Fprintf(w, "  acs item open ID %s [--arg NAME=VALUE]%s [TEXT]\n", name, hold)
 	fmt.Fprintf(w, "  opened by: %s\n", strings.Join(t.Open.Restrict, ", "))
 	for _, h := range t.Holds {
-		key, set := "leave", h.Leave
-		if set == nil {
-			key, set = "enter", h.Enter
-		}
+		key, set := h.Set()
 		fmt.Fprintf(w, "  %s: %s %s\n", when, key, set)
 	}
 	if t.Open.When != "" {

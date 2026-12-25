@@ -218,7 +218,8 @@ items:
 
 An outcome has `restrict` (required), `note: required` when the close needs a
 note, `when` and `roles` as for `open`, and `done`, the word for an item that
-this outcome closed (default: the name of the outcome).
+this outcome closed (default: the name of the outcome, and `withdrawn` for
+`withdraw`).
 
 `restrict` is one name or a list. A name is an agent type, `human`, `any`,
 `opener` (the agent type that opened the item, from a session on its task or
@@ -264,7 +265,7 @@ list of status names, or `{category: NAME}`.
 
 With `hold: opener` under `open`, the opener chooses whether an item holds, with
 `acs item open ... --hold`; an item opened without the flag holds nothing.
-Without the key, each item of the type holds.
+Without `open.hold`, each item of the type holds.
 
 A held move is refused with the list of the items that hold it, for each actor
 and also for a [trigger](running-a-project.md#triggers). The human's `--force`
