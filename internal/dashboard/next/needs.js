@@ -2,7 +2,7 @@
 import { MARKS, OVER, sessionKind } from "./row.js";
 
 // The kinds of needs, in the order of the chips of a row.
-export const NEED_KINDS = ["question", "assumption", "proposal", "review", "blocked", "permission"];
+export const NEED_KINDS = ["question", "assumption", "proposal", "review", "blocked", "permission", "failed move"];
 
 // The statuses of the human with a kind of their own; every other one is a
 // review.
@@ -36,5 +36,7 @@ export function needsOf(task, now, lost) {
     const said = waiting.find((s) => s.waits) || waiting[0];
     needs.push(need("permission", said.waits || "permission", `${said.agent} ${MARKS.waiting.title}${said.waits ? `: ${said.waits}` : ""}`));
   }
+  const failed = task.failed_move;
+  if (failed) needs.push(need("failed move", "failed move", `${task.status} -> ${failed.to} (on ${failed.on}): the action ${failed.action} failed\n${failed.output}`));
   return needs;
 }
