@@ -124,11 +124,8 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 		Version: version.Version, AdoptedVersion: adopted, RestartWaits: s.writes.waitsFor(),
 		SavedStateOff: p.SavedStateOffLine(),
 	}
-	relay, err := relayOf(p)
-	if err != nil {
-		return projectView{}, err
-	}
-	v.Relay = relay
+	// A record that cannot be read is logged by [hub.relayChanged].
+	v.Relay, _ = relayOf(p)
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}

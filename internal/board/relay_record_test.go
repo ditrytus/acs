@@ -123,3 +123,22 @@ func TestRelayIntervalOfTheConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestADamagedRecordOfTheRelayCountsAsNoRelayAndIsReplaced(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	otherRelay(t, p, 4242)
+	if err := os.WriteFile(p.relayRecordPath(), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, live, err := p.LiveRelay(); live || err != nil {
+		t.Errorf("LiveRelay = %v, %v", live, err)
+	}
+	if _, err := p.RecordRelay(); err != nil {
+		t.Fatal(err)
+	}
+	if _, live, _ := p.LiveRelay(); !live {
+		t.Error("the new record does not count")
+	}
+}

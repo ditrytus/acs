@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import { lastPass } from './poll.ts';
 
 // The least interval that acs relay accepts.
 const interval = '30s';
@@ -17,24 +18,27 @@ const relays = new WeakMap<World, Relay>();
 const waits = new WeakMap<World, Promise<CliOutcome>>();
 const refusals = new WeakMap<World, CliOutcome>();
 
-const lastPass = async (world: World) => (await world.project.acsOutcome('poll', '--last')).stdout;
-
 const relayRecord = async (world: World): Promise<{ pid: number }> =>
   JSON.parse(await readFile(join(world.project.dir, 'prompts', 'relay', 'relay.json'), 'utf8'));
 
-// setInterval writes the least interval, so that a second pass comes soon.
+// setRelayInterval writes the least interval, so that a second pass comes soon.
 async function setRelayInterval(world: World): Promise<void> {
   const config = join(world.project.dir, 'acs.yaml');
   const text = await readFile(config, 'utf8');
   if (!text.includes('\nrelay:')) await writeFile(config, `${text}relay:\n  interval: ${interval}\n`);
 }
 
-// startRelay starts a relay and returns when its first pass has ended.
-export async function startRelay(world: World, exported: Record<string, string> = {}): Promise<Relay> {
-  await setRelayInterval(world);
-  const { running, kill } = world.project.start(['relay'], undefined, exported);
+function launch(world: World): Relay {
+  const { running, kill } = world.project.start(['relay']);
   const relay: Relay = { outcome: outcomeOf(running), kill };
   relays.set(world, relay);
+  return relay;
+}
+
+// startRelay starts a relay and returns when its first pass has ended.
+export async function startRelay(world: World): Promise<Relay> {
+  await setRelayInterval(world);
+  const relay = launch(world);
   await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/^last pass: acs relay, .*, ended /);
   return relay;
 }
@@ -103,9 +107,51 @@ Then('the fake cmux has a tab for the relay', async ({ world }) => {
 });
 
 When('the human brings the project up again', async ({ world }) => {
-  await world.project.acs('up', '--no-dashboard', '--no-otel');
+  const { stdout } = await world.project.acs('up', '--no-dashboard', '--no-otel');
+  world.noted.set('up', stdout);
 });
 
 Then('the fake cmux has one tab for the relay', async ({ world }) => {
   expect(await relayTabs(world)).toHaveLength(1);
+});
+
+When('the relay stops', async ({ world }) => {
+  const relay = relays.get(world)!;
+  relay.kill();
+  await relay.outcome;
+});
+
+When('the relay is stopped after it moved {string}', async ({ world }, title: string) => {
+  const relay = launch(world);
+  await expect
+    .poll(async () => (await world.project.show(world.tasks.get(title)!)).status, { timeout: 20_000 })
+    .toBe('in-development');
+  relay.kill();
+  await relay.outcome;
+});
+
+Then('the board file shows {string} in in-development', async ({ world }, title: string) => {
+  const board = await readFile(join(world.project.dir, 'BOARD.md'), 'utf8');
+  const row = board.split('\n').find((line) => line.startsWith(`| ${world.tasks.get(title)} |`));
+  expect(row).toContain('in-development');
+});
+
+When('the relay of that tab runs', async ({ world }) => {
+  await startRelay(world);
+});
+
+Then('acs up says that the relay is alive', async ({ world }) => {
+  expect(world.noted.get('up')).toContain('relay: alive');
+});
+
+When('the human brings the project up without the relay', async ({ world }) => {
+  await world.project.acs('up', '--no-dashboard', '--no-otel', '--no-relay');
+});
+
+Then('the fake cmux has no tab for the relay', async ({ world }) => {
+  expect(await relayTabs(world)).toHaveLength(0);
+});
+
+Then('the output names the relay that would start', async ({ world }) => {
+  expect(world.noted.get('up')).toContain('relay: would start');
 });

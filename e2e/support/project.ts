@@ -305,9 +305,9 @@ export class Project {
 
   // start starts a command that stays open, as the human or as an agent type on
   // a task, and gives the way to signal it. A command with a harness session
-  // keeps a wait record. exported are more variables of its shell.
-  start(args: string[], actor?: { agent: string; task: string; session?: boolean }, exported: Record<string, string> = {}): { running: Promise<CliResult>; kill: (signal?: NodeJS.Signals) => void } {
-    const env = { ...this.env(actor), ...exported };
+  // keeps a wait record.
+  start(args: string[], actor?: { agent: string; task: string; session?: boolean }): { running: Promise<CliResult>; kill: (signal?: NodeJS.Signals) => void } {
+    const env = this.env(actor);
     if (actor?.session) Object.assign(env, this.sessionEnv(actor.agent, actor.task));
     const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env });
     this.processes.push(running.child);

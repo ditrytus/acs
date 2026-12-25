@@ -21,7 +21,7 @@ const reexecStabilityWait = 2 * time.Second
 
 // executableStat is a file's size and modification time: cheap enough to
 // poll every tick, and precise enough to tell a freshly installed binary
-// from the one a dashboard started with.
+// from the one the process started with.
 type executableStat struct {
 	modTime time.Time
 	size    int64
@@ -46,8 +46,8 @@ func changed(a, b executableStat) bool {
 }
 
 // reexecWatcher restarts the process it runs in when the binary it started
-// from changes on disk (d37: a running dashboard otherwise keeps the
-// binary it started with until a human restarts it by hand). A test sets
+// from changes on disk: a long-running process otherwise keeps the binary it
+// started with until a human restarts it by hand. A test sets
 // its exec, poll, settle and after fields, so it never calls the real
 // [syscall.Exec] and never waits the production intervals.
 type reexecWatcher struct {
@@ -60,13 +60,8 @@ type reexecWatcher struct {
 	// after is the timer of both the poll and the settle wait. A test sets
 	// it to control when each wait ends. A nil value means [time.After].
 	after func(time.Duration) <-chan time.Time
-	// hold is called before each exec, and returns when the process can be
-	// replaced (see the hold of [Watch]). A nil value holds nothing. Its
-	// results are:
-	//   - release takes the hold back.
-	//   - waited reports whether the hold took time.
-	//   - ok is false when the watch must end with no exec.
-	hold func(ctx context.Context) (release func(), waited, ok bool)
+	// hold is called before each exec. A nil value holds nothing.
+	hold Hold
 }
 
 // A Hold returns when the process can be replaced. release takes the hold
@@ -187,7 +182,7 @@ func (w *reexecWatcher) waitStable(ctx context.Context, last executableStat) (st
 
 // execInPlace replaces the running process with the binary at path, using
 // the process's own argument list and environment, so the new process
-// keeps the same flags and rebinds the same port.
+// keeps the same flags.
 func execInPlace(path string) error {
 	return syscall.Exec(path, os.Args, os.Environ())
 }

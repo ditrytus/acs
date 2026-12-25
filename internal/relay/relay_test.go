@@ -12,6 +12,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/board"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the default harness
+	"github.com/ditrytus/acs/internal/testenv"
 )
 
 const profileYAML = `
@@ -31,6 +32,12 @@ workflows:
       merged: {from: review, to: done, on: merged}
       finish: {from: review, to: done, restrict: human}
 `
+
+func TestMain(m *testing.M) {
+	testenv.ClearACS()
+	board.PushStarter = func(*board.Project) error { return nil }
+	os.Exit(testenv.RunWithStateHome(m.Run))
+}
 
 func project(t *testing.T) *board.Project {
 	t.Helper()
@@ -102,5 +109,81 @@ func TestRunMovesATaskAtOnceAndRemovesItsRecord(t *testing.T) {
 	}
 	if pass, _, ok, err := p.LastPoll(); err != nil || !ok || pass.By != "acs relay" {
 		t.Errorf("LastPoll = %+v, %v, %v", pass, ok, err)
+	}
+}
+
+func createTask(t *testing.T, p *board.Project) *board.Task {
+	t.Helper()
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+func write(t *testing.T, p *board.Project, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(p.Root, name), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPassKeepsTheLastGoodProfileWhileANewOneDoesNotFitTheLog(t *testing.T) {
+	p := project(t)
+	out := &syncBuffer{}
+	r := newRunner(p, Options{Out: out, Errors: out})
+	task := createTask(t, p)
+	// The new profile has no status of the name that the task is in.
+	write(t, p, "profile.yaml", strings.ReplaceAll(profileYAML, "review", "reading"))
+
+	for range 2 {
+		if err := r.pass(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(out.String(), task.ID+": review -> done") {
+		t.Errorf("the last good profile made no move: %s", out)
+	}
+	if n := strings.Count(out.String(), "does not agree with the log"); n != 1 {
+		t.Errorf("the misfit is printed %d times, want 1: %s", n, out)
+	}
+}
+
+func TestPassPrintsAnErrorAgainWhenItComesBack(t *testing.T) {
+	p := project(t)
+	out := &syncBuffer{}
+	r := newRunner(p, Options{Out: out, Errors: out})
+	createTask(t, p)
+
+	for _, probe := range []string{"exit 2", "exit 2", "exit 1", "exit 2"} {
+		write(t, p, "merged.sh", probe)
+		if err := r.pass(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(out.String(), "exit code 2"); n != 2 {
+		t.Errorf("the error is printed %d times, want 2: %s", n, out)
+	}
+}
+
+func TestARestartWaitsForThePass(t *testing.T) {
+	var busy sync.Mutex
+	hold := holdWhile(context.Background(), &busy)
+	busy.Lock()
+	held := make(chan bool)
+	go func() {
+		release, waited, _ := hold(context.Background())
+		release()
+		held <- waited
+	}()
+
+	select {
+	case <-held:
+		t.Fatal("the hold returned during a pass")
+	case <-time.After(50 * time.Millisecond):
+	}
+	busy.Unlock()
+	if waited := <-held; !waited {
+		t.Error("waited = false after it waited")
 	}
 }

@@ -117,3 +117,9 @@ Feature: the new dashboard says when the board stops answering
     Given a relay that is alive on the board and made a pass 2 minutes ago
     And the new dashboard is open with a clock that a step can move
     Then the page shows that the last pass was 2 minutes ago
+
+  Scenario: the open page learns that the relay stopped
+    Given a relay that is alive on the board
+    And the new dashboard is open
+    When the relay stops
+    Then the page says that the relay does not run

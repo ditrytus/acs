@@ -48,16 +48,10 @@ func Run(ctx context.Context, p *board.Project, opts Options) error {
 	// A pass holds busy, so that a restart waits for it to end.
 	var busy sync.Mutex
 	if opts.Restart {
-		go reexec.Watch(ctx, "acs relay", func(context.Context) (func(), bool, bool) {
-			waited := !busy.TryLock()
-			if waited {
-				busy.Lock()
-			}
-			return busy.Unlock, waited, ctx.Err() == nil
-		})
+		go reexec.Watch(ctx, "acs relay", holdWhile(ctx, &busy))
 	}
 
-	r := &runner{opts: opts, p: p, reloader: board.NewReloader(p), follower: p.Follow(), seen: map[string]bool{}}
+	r := newRunner(p, opts)
 	fmt.Fprintf(opts.Out, "relay: a pass %s after the last one ended\n", p.Config.RelayInterval())
 	for {
 		busy.Lock()
@@ -65,9 +59,6 @@ func Run(ctx context.Context, p *board.Project, opts Options) error {
 		busy.Unlock()
 		if errors.Is(err, board.ErrInterrupted) {
 			return nil
-		}
-		if err != nil {
-			r.report(err)
 		}
 		select {
 		case <-ctx.Done():
@@ -79,30 +70,80 @@ func Run(ctx context.Context, p *board.Project, opts Options) error {
 	}
 }
 
+// holdWhile returns the hold of a restart: it takes busy, so it returns when
+// no pass runs, and no pass starts until release.
+func holdWhile(ctx context.Context, busy *sync.Mutex) reexec.Hold {
+	return func(context.Context) (func(), bool, bool) {
+		waited := !busy.TryLock()
+		if waited {
+			busy.Lock()
+		}
+		return busy.Unlock, waited, ctx.Err() == nil
+	}
+}
+
 // A runner holds what one pass of [Run] takes over from the last.
 type runner struct {
 	opts     Options
 	p        *board.Project
 	reloader *board.Reloader
 	follower *board.Follower
-	// seen holds the text of each error that was printed.
-	seen map[string]bool
+	// pending is a loaded project that does not fold the log yet, or nil.
+	pending *board.Project
+	// printed holds the text of each error of the last pass.
+	printed map[string]bool
 }
 
-func (r *runner) report(err error) {
-	if msg := err.Error(); !r.seen[msg] {
-		r.seen[msg] = true
-		fmt.Fprintln(r.opts.Errors, "acs relay:", msg)
+func newRunner(p *board.Project, opts Options) *runner {
+	return &runner{opts: opts, p: p, reloader: board.NewReloader(p), follower: p.Follow()}
+}
+
+// report prints each error of a pass that the pass before did not have.
+func (r *runner) report(errs []error) {
+	now := map[string]bool{}
+	for _, err := range errs {
+		msg := err.Error()
+		if !r.printed[msg] && !now[msg] {
+			fmt.Fprintln(r.opts.Errors, "acs relay:", msg)
+		}
+		now[msg] = true
 	}
+	r.printed = now
 }
 
-func (r *runner) pass() error {
+// reload takes a changed project over, once it can fold the log. Until then
+// the last good one stays.
+func (r *runner) reload() error {
 	next, err := r.reloader.Reload(r.p)
 	if err != nil {
-		r.report(fmt.Errorf("could not reload the project, keeping the last good one: %w", err))
+		return fmt.Errorf("could not reload the project, keeping the last good one: %w", err)
 	}
 	if next != r.p {
-		r.p, r.follower = next, next.Follow()
+		r.pending = next
+	}
+	if r.pending == nil {
+		return nil
+	}
+	follower := r.pending.Follow()
+	if _, err := follower.Next(); err != nil {
+		return fmt.Errorf("the reloaded profile does not agree with the log, keeping the last good one: %w", err)
+	}
+	r.p, r.follower, r.pending = r.pending, follower, nil
+	return nil
+}
+
+// pass runs one pass, prints what it did and its new errors, and calls
+// [Options.AfterWrite] when the log grew, also for a pass that was cut short.
+func (r *runner) pass() (err error) {
+	var errs []error
+	defer func() {
+		if err != nil && !errors.Is(err, board.ErrInterrupted) {
+			errs = append(errs, err)
+		}
+		r.report(errs)
+	}()
+	if err := r.reload(); err != nil {
+		errs = append(errs, err)
 	}
 	before, err := r.follower.Next()
 	if err != nil {
@@ -112,18 +153,13 @@ func (r *runner) pass() error {
 	for _, m := range res.Moved {
 		fmt.Fprintln(r.opts.Out, m)
 	}
-	for _, e := range res.Errors {
-		r.report(e)
+	errs = append(errs, res.Errors...)
+	after, rerr := r.follower.Next()
+	if rerr != nil {
+		return errors.Join(err, rerr)
 	}
-	if err != nil {
-		return err
+	if after.EventCount() != before.EventCount() && r.opts.AfterWrite != nil {
+		err = errors.Join(err, r.opts.AfterWrite(r.p))
 	}
-	after, err := r.follower.Next()
-	if err != nil {
-		return err
-	}
-	if after.EventCount() == before.EventCount() || r.opts.AfterWrite == nil {
-		return nil
-	}
-	return r.opts.AfterWrite(r.p)
+	return err
 }

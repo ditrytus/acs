@@ -70,6 +70,7 @@ These read the whole log:
 - `acs log` and `acs otel`, which print or export the events.
 - `acs wait` and the dashboard, when they start. They build a state of their
   own from the first event, to compare the file with it.
+- `acs relay`, when it starts. It applies each new event after that.
 - `acs check`, which compares the file with the whole log and so finds a wrong
   file.
 
@@ -184,11 +185,13 @@ are new: the last part, and a new one when the log passes a multiple of 4,096
 lines. Checkpoints that an earlier version of `acs` made hold the whole log as
 one file, `BOARD.log`. `acs restore` reads both forms. A version of `acs` from
 before the parts cannot checkpoint or restore a tree of parts: replace every
-`acs` binary and restart every dashboard and `acs wait` of the project.
+`acs` binary and restart every dashboard, `acs wait` and `acs relay` of the
+project.
 
 By default, `acs` makes a checkpoint, and starts its push, after `acs start`,
 `create`, `edit`, `spawn`, `move`, `ask`, `answer` and `up`, and after
-`poll` when it moves a task. The dashboard checkpoints the same way after
+`poll` when it moves a task. `acs relay` does so after each pass that wrote to
+the log. The dashboard checkpoints the same way after
 a move, an answer and a priority change. `note`, `assume`, `ack`,
 `reject`, `withdraw`, `link`, `approve` and `adopt` do not checkpoint, and
 neither do the dashboard's note, acknowledge and reject. `acs.yaml`'s `checkpoint:` field changes

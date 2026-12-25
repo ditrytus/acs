@@ -111,6 +111,7 @@ type hub struct {
 	// relayRunning and relayPass are what [hub.relayChanged] saw last.
 	relayRunning bool
 	relayPass    time.Time
+	relayFailed  string
 
 	// processGone is [board.Project.ProcessGone], so that a test can
 	// answer for the process table.

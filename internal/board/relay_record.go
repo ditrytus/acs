@@ -71,21 +71,26 @@ func (p *Project) RecordRelay() (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	return func() {
-		if rec, ok, err := p.readRelayRecord(); err == nil && ok && rec.PID == pid {
-			_ = os.Remove(path)
-		}
-	}, nil
+	return p.RemoveRelayRecord, nil
 }
 
 // LiveRelay returns the record of the relay of the board. ok is false when no
-// relay runs.
+// relay runs, also for a record that cannot be decoded: [Project.RecordRelay]
+// then replaces it.
 func (p *Project) LiveRelay() (RelayRecord, bool, error) {
 	rec, ok, err := p.readRelayRecord()
 	if err != nil || !ok || !p.waitRecordLive(WaitRecord{PID: rec.PID, Started: rec.Started}) {
 		return RelayRecord{}, false, err
 	}
 	return rec, true, nil
+}
+
+// RemoveRelayRecord removes the record of the relay, if it is the running
+// process.
+func (p *Project) RemoveRelayRecord() {
+	if rec, ok, err := p.readRelayRecord(); err == nil && ok && rec.PID == os.Getpid() {
+		_ = os.Remove(p.relayRecordPath())
+	}
 }
 
 func (p *Project) readRelayRecord() (rec RelayRecord, ok bool, err error) {
@@ -96,8 +101,8 @@ func (p *Project) readRelayRecord() (rec RelayRecord, ok bool, err error) {
 	if err != nil {
 		return RelayRecord{}, false, err
 	}
-	if err := json.Unmarshal(data, &rec); err != nil {
-		return RelayRecord{}, false, fmt.Errorf("%s: %w", p.relayRecordPath(), err)
+	if json.Unmarshal(data, &rec) != nil {
+		return RelayRecord{}, false, nil
 	}
 	return rec, true, nil
 }

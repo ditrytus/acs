@@ -67,7 +67,7 @@ a "Saved state" line that says so and what to do.
 The coordinator is the one session that must always be watching. It runs
 `acs wait` in the background: the command blocks until the log has a
 **waking** event from a different actor, prints every event since it
-last ran, then returns — so nothing in ACS polls on its own.
+last ran, then returns, so no session has to poll.
 `acs wait --poll DURATION` also runs an `acs poll` pass at that
 interval while it waits, so a trigger firing (below) ends the wait
 too. While a [relay](command-reference.md#acs-relay) runs for the board,

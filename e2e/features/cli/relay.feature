@@ -32,5 +32,23 @@ Feature: the relay runs the poll pass with no agent
     Given a fixture project with the e2e profile, backend cmux and a fake cmux
     When the human brings the project up
     Then the fake cmux has a tab for the relay
-    When the human brings the project up again
-    Then the fake cmux has one tab for the relay
+    When the relay of that tab runs
+    And the human brings the project up again
+    Then acs up says that the relay is alive
+    And the fake cmux has one tab for the relay
+
+  Scenario: acs up can leave the relay out
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    When the human brings the project up without the relay
+    Then the fake cmux has no tab for the relay
+
+  Scenario: a dry run of acs up names the relay
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    When the human asks what bringing the project up would do
+    Then the output names the relay that would start
+
+  Scenario: a relay that is stopped in a pass renders the moves that it made
+    Given a task "First" in human-review whose trigger for a conflict fires
+    And a task "Slow" in human-review whose probe takes 60 seconds
+    When the relay is stopped after it moved "First"
+    Then the board file shows "First" in in-development

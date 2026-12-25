@@ -1156,6 +1156,9 @@ An interrupted pass, of `acs poll` or of `acs wait --poll`, stops its probes
 (see [Transitions](concepts.md#transitions)). It makes no more moves, its
 record says `did not end`, and the command ends by the signal.
 
+A signal stops [`acs relay`](#acs-relay) in the same way, also during a pass.
+It renders and checkpoints the moves that the pass made.
+
 ## `acs relay`
 
 ```
@@ -1177,8 +1180,14 @@ relay:
 
 The relay loads the project again when `acs.yaml` or a file of the profile
 changes. When the `acs` binary is installed again, it restarts itself between
-two passes. It prints each move, and each distinct error of a probe or of a
-move once. Read the last pass with `acs poll --last`.
+two passes. It prints each move. It prints an error when a pass has it and the
+pass before did not, so an error that comes back is printed again. A changed
+profile that does not agree with the log is such an error: the relay keeps the
+last good one. Read the last pass with `acs poll --last`.
+
+Ctrl-C, SIGTERM and SIGHUP stop the relay. If the pass does not end, for
+example because an action hangs, a second signal ends the process. Without a
+second signal, the process ends after 10 seconds.
 
 One relay runs for a board. A second `acs relay` ends with an error that
 names the first:
@@ -1190,7 +1199,7 @@ acs relay: a relay already runs for this board (pid 4711, started 2026-09-20T17:
 
 The record of the running relay is the file `prompts/relay/relay.json` beside
 the board. It is not in the log. The relay removes it when it stops. A record
-whose process is gone does not count. While a relay runs, [`acs wait
+whose process is gone, or that cannot be read, does not count. While a relay runs, [`acs wait
 --poll`](#acs-wait) runs no pass, and the dashboard shows the age of the last
 pass; with no relay the dashboard says so.
 
