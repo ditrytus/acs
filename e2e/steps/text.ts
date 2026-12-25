@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
+import { readBinaryCommands } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import type { CliOutcome } from '../support/project.ts';
@@ -123,16 +124,14 @@ Then('acs show says the task has the three notes', async ({ world }) => {
   for (const [index, text] of ['from a pipe', 'a - b', missingPath(world)].entries()) expect(notes[index]).toContain(text);
 });
 
-const commandLists = new WeakMap<World, string>();
+type Command = Awaited<ReturnType<typeof readBinaryCommands>>[number];
 
-// synopsisOf is the line of a command in the command list, and is empty for a
-// command whose list entry has no line.
-function synopsisOf(list: string, name: string): string {
-  return list.split('\n').find((line) => new RegExp(`^\\s+acs ${name}( |$)`).test(line)) ?? '';
-}
+const commandLists = new WeakMap<World, Command[]>();
 
-function namesFlag(synopsis: string, flag: string): boolean {
-  return new RegExp(`(?<![\\w-])--?${flag}(?![\\w-])`).test(synopsis);
+function flagsOf(world: World, name: string): string[] {
+  const command = commandLists.get(world)!.find((c) => c.name === name);
+  expect(command, `acs ${name} in the command list`).toBeDefined();
+  return command!.flags.map((flag) => flag.replace(/^-+/, ''));
 }
 
 // acceptedFlags asks a command, and each of its sub-commands, for its flags.
@@ -150,32 +149,26 @@ async function acceptedFlags(world: World, command: string[]): Promise<string[]>
 }
 
 When('the human asks acs for its command list', async ({ world }) => {
-  commandLists.set(world, (await world.project.acs('help')).stderr);
+  commandLists.set(world, await readBinaryCommands());
 });
 
 Then('the line of {string} names the flag {string}', async ({ world }, command: string, flag: string) => {
-  const synopsis = synopsisOf(commandLists.get(world)!, command);
-  expect(namesFlag(synopsis, flag), `--${flag} in: ${synopsis}`).toBe(true);
+  expect(flagsOf(world, command)).toContain(flag);
 });
 
 Then(
   'the line of {string} names the flags {string}, {string}, {string} and {string}',
   async ({ world }, command: string, first: string, second: string, third: string, fourth: string) => {
-    const flags = [first, second, third, fourth];
-    const synopsis = synopsisOf(commandLists.get(world)!, command);
-    expect(flags.filter((flag) => !namesFlag(synopsis, flag)), synopsis).toEqual([]);
+    expect(flagsOf(world, command)).toEqual(expect.arrayContaining([first, second, third, fourth]));
   },
 );
 
 Then('the line of each command names every flag that the command accepts', async ({ world }) => {
-  const list = commandLists.get(world)!;
-  const names = [...list.split('\nEnvironment:')[0]!.matchAll(/^ {2}([a-z]+) /gm)].map((match) => match[1]!);
-  expect(names).toContain('spawn');
   const missing: string[] = [];
-  for (const name of names) {
-    const synopsis = synopsisOf(list, name);
+  for (const { name } of commandLists.get(world)!) {
+    const listed = flagsOf(world, name);
     for (const flag of await acceptedFlags(world, [name])) {
-      if (!namesFlag(synopsis, flag)) missing.push(`${name} -${flag}`);
+      if (!listed.includes(flag)) missing.push(`${name} -${flag}`);
     }
   }
   expect(missing).toEqual([]);

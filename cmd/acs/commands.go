@@ -1839,7 +1839,7 @@ func warnStaleRecord(p *board.Project, dir, name, kind, whyStale string) {
 
 func runProfile(dir string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: acs profile migrate FILE | acs profile show [--merged] [--origin]")
+		return errors.New("usage: " + synopsis("profile"))
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
