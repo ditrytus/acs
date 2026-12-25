@@ -596,6 +596,62 @@ func TestWaitEndsOnMaxQuietBacklogAge(t *testing.T) {
 	}
 }
 
+// TestWaitQuietLimitsCountOnlyOtherActors shows that the events of the caller
+// alone never end a wait, by their number or by their age, and that the limits
+// count from the events of another actor.
+func TestWaitQuietLimitsCountOnlyOtherActors(t *testing.T) {
+	t.Parallel()
+	// A clock that gains the whole age at each read passes that limit in the
+	// first turn of a wait. A clock with no step never passes it, so only the
+	// limit of events can end the wait.
+	for _, tc := range []struct {
+		name        string
+		own, others int
+		step        time.Duration
+		ends        bool
+	}{
+		{name: "one event of the caller, past the age", own: 1, step: maxQuietBacklogAge},
+		{name: "the limit of events of the caller", own: maxQuietBacklog},
+		{name: "the caller's events do not fill the limit of another's", own: maxQuietBacklog, others: 1},
+		{name: "another's event past the age, among the caller's", own: maxQuietBacklog, others: 1, step: maxQuietBacklogAge, ends: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := personal(t)
+			task := mustCreate(t, p, "work") // "new": a note here is quiet
+			after := lastSeqNow(t, p)
+			for range tc.own {
+				if err := p.NoteTask(developer, task.ID, "my own note"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range tc.others {
+				if err := p.NoteTask(human, task.ID, "quiet note"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p.now = (&stepClock{t: time.Now(), step: tc.step}).now
+
+			// A wait that must go on ends only by its timeout. A wait that
+			// must end does so long before hangLimit.
+			timeout := 500 * time.Millisecond
+			if tc.ends {
+				timeout = hangLimit
+			}
+			res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: time.Hour, Timeout: timeout})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Matched != tc.ends {
+				t.Fatalf("matched = %v, want %v", res.Matched, tc.ends)
+			}
+			if tc.ends && len(res.Events) != tc.own+tc.others {
+				t.Errorf("events = %d, want %d: the result keeps the caller's own", len(res.Events), tc.own+tc.others)
+			}
+		})
+	}
+}
+
 // TestWaitEveryEventRestoresTheOldBehaviour covers acceptance criterion 3's
 // fourth case: with EveryEvent, a quiet event (a note on a todo task) ends
 // the wait at once, with no settling and no waking classification at all —

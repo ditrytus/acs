@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -69,6 +70,27 @@ func fixtureClock(cfg Config) func() time.Time {
 		return nil
 	}
 	return func() time.Time { return t }
+}
+
+// waitAheadEnv is the environment variable that names a file that holds a
+// duration, by which the clock of [Project.Wait] runs ahead in a development
+// build on a fixture project. A scenario writes the file while a wait runs, so
+// that a time limit of minutes passes at once.
+const waitAheadEnv = "ACS_FIXTURE_WAIT_AHEAD"
+
+// waitClock returns the clock of [Project.Wait]: [time.Now], or the clock that
+// [waitAheadEnv] moves ahead. A file that is absent or holds no duration moves
+// it by nothing.
+func (p *Project) waitClock() func() time.Time {
+	path := os.Getenv(waitAheadEnv)
+	if path == "" || version.Build == version.Release || !p.Config.Fixture {
+		return time.Now
+	}
+	return func() time.Time {
+		text, _ := os.ReadFile(path)
+		ahead, _ := time.ParseDuration(strings.TrimSpace(string(text)))
+		return time.Now().Add(ahead)
+	}
 }
 
 // waitTraceEnv is the environment variable that names a file to which a

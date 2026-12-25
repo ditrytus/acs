@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
@@ -31,11 +31,19 @@ const waits = new WeakMap<World, RunningWait>();
 
 const traces = new WeakMap<World, string>();
 
+// The sequence after which the wait of a scenario starts, when the events that
+// the scenario is about are in the log before the wait.
+const waitsAfter = new WeakMap<World, number>();
+
+const clocks = new WeakMap<World, string>();
+
 async function startCoordinatorWait(world: World, settleTime: string): Promise<void> {
-  const after = String(await world.project.lastSequence());
+  const after = String(waitsAfter.get(world) ?? await world.project.lastSequence());
   const trace = join(world.project.dir, 'wait-trace');
   traces.set(world, trace);
-  const outcome = outcomeOf(world.project.startAsWithEnv({ ACS_FIXTURE_WAIT_TRACE: trace },
+  const clock = join(world.project.dir, 'wait-clock');
+  clocks.set(world, clock);
+  const outcome = outcomeOf(world.project.startAsWithEnv({ ACS_FIXTURE_WAIT_TRACE: trace, ACS_FIXTURE_WAIT_AHEAD: clock },
     'coordinator', '', 'wait', '--after', after, '--settle', settleTime, '--timeout', '60s'));
   const wait: RunningWait = { outcome, ended: false };
   void outcome.then(() => {
@@ -230,4 +238,53 @@ Then('the wait ends and gives the differing saved state as its reason', async ({
   expect(code, stderr).toBe(0);
   expect(stdout).toContain('found that the saved state differs from the log');
   expect(stdout).toContain(world.tasks.get('First')!);
+});
+
+// The number of quiet events that ends a wait.
+const quietLimit = 50;
+
+Given("a board whose only new event is the end of the coordinator's own turn", async ({ world }) => {
+  await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
+  await world.project.recordTurnStart('coordinator', '', 'go');
+  // The coordinator watches, so its first stop with no live wait is refused.
+  await world.project.recordTurnStop('coordinator', '');
+  waitsAfter.set(world, await world.project.lastSequence());
+  await world.project.recordTurnStop('coordinator', '');
+});
+
+Given("a board on which a developer's session ended a turn that wakes nobody", async ({ world }) => {
+  await developerInTurn(world, 'First');
+  // The developer owns no blocked task, so the end of its turn there is quiet.
+  await world.project.acs('move', world.current, 'blocked');
+  waitsAfter.set(world, await world.project.lastSequence());
+  await world.project.recordTurnStop('developer', world.current);
+});
+
+Given('a board on which the coordinator wrote as many quiet events as the limit of events', async ({ world }) => {
+  // A note on a task that is not started wakes nobody.
+  world.current = await world.project.createTask('Quiet');
+  waitsAfter.set(world, await world.project.lastSequence());
+  await world.project.writeNotes(world.current, quietLimit, 'coordinator');
+});
+
+When("the time of the quiet limit passes on the test's clock", async ({ world }) => {
+  // A turn traces before it takes the time of the first event, so only the
+  // second trace shows that the first turn has that time.
+  await untilTurns(world, 2);
+  expect(waits.get(world)!.ended, 'the wait ended before the time passed').toBe(false);
+  await writeFile(clocks.get(world)!, '31m');
+});
+
+Then('the wait goes on', async ({ world }) => {
+  // Two more turns of the wait read the log and the clock as they are now.
+  const seen = (await turns(world)).length;
+  await expect.poll(async () => waits.get(world)!.ended || (await turns(world)).length >= seen + 2, { timeout: 40000 }).toBe(true);
+  expect(waits.get(world)!.ended, 'the wait ended').toBe(false);
+});
+
+Then('the wait ends and prints the event of the developer', async ({ world }) => {
+  const { code, stdout, stderr } = await waits.get(world)!.outcome;
+  expect(code, stderr).toBe(0);
+  expect(stdout).toContain(`developer finished a turn on **${world.current}**`);
+  expect(stdout).not.toMatch(/^stale: /m);
 });
