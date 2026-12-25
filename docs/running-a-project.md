@@ -115,8 +115,10 @@ and the stopped session a hand-over makes, all within a few seconds —
 reaches the coordinator as one wake-up, not several.
 `acs wait --settle 0` turns this off, and returns on the first waking
 event, the way it always did. A run with no waking event at all still
-cannot wait forever: 50 events, or 30 minutes since the first of them,
-also ends the wait. `acs wait --every-event` drops waking events
+cannot collect forever: 50 events of other actors, or 30 minutes since
+the first of them, also ends the wait. The events of the caller, and of
+its own sessions, do not count: they alone never end the wait.
+`acs wait --every-event` drops waking events
 altogether and restores the plain rule `acs wait` used before it told
 one kind of event from another: the first event of any kind, from a
 different actor, ends the wait.

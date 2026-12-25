@@ -15,10 +15,10 @@ import (
 const defaultWaitPoll = 2 * time.Second
 
 // maxQuietBacklog and maxQuietBacklogAge bound how long [Project.Wait] keeps
-// collecting events with no waking one among them: a caller must see
-// something eventually, even if nothing that landed ever needed it. Once
-// either limit is reached, Wait ends and prints the backlog, the same as a
-// waking event's own settle window would.
+// collecting events with no waking one among them: a caller must see what
+// other actors did eventually, even if none of it needed the caller. Only the
+// events of other actors count. Once either limit is reached, Wait ends and
+// prints the backlog, the same as a waking event's own settle window would.
 const (
 	maxQuietBacklog    = 50
 	maxQuietBacklogAge = 30 * time.Minute
@@ -106,9 +106,9 @@ type WaitResult struct {
 // waking event it finds: it keeps reading the log until Settle has passed
 // since that first one, then returns with every event since the start
 // point, waking and quiet alike, in one batch. A quiet stream that never
-// gets a waking event still cannot grow forever: [maxQuietBacklog] events,
-// or [maxQuietBacklogAge] since the first of them, ends the wait the same
-// way. With Settle zero (the type's own default), a waking event ends the
+// gets a waking event still cannot grow forever: [maxQuietBacklog] events of
+// actors other than a, or [maxQuietBacklogAge] since the first of them, ends
+// the wait the same way. The events of a alone never end it. With Settle zero (the type's own default), a waking event ends the
 // wait at once, as if there were no settling at all: a match already in the
 // log when Wait starts ends the wait immediately, exactly as it always has.
 //
@@ -308,13 +308,14 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 
 		switch {
 		case opts.EveryEvent:
-			if matches(tail, a.Name) {
+			if countOthers(tail, a.Name) > 0 {
 				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
 			}
 		case len(tail) == 0:
 			backlogSince, settleDeadline = time.Time{}, time.Time{}
 		default:
-			if backlogSince.IsZero() {
+			others := countOthers(tail, a.Name)
+			if others > 0 && backlogSince.IsZero() {
 				backlogSince = now()
 			}
 			wakingCount, err := p.countWakingIn(st, tail, a.Name)
@@ -338,7 +339,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 				// instead of flushing at once against a stale deadline.
 				settleDeadline = time.Time{}
 			}
-			if len(tail) >= maxQuietBacklog || now().Sub(backlogSince) >= maxQuietBacklogAge {
+			if others >= maxQuietBacklog || (others > 0 && now().Sub(backlogSince) >= maxQuietBacklogAge) {
 				return done()
 			}
 		}
@@ -383,16 +384,16 @@ func reportOnce(w io.Writer, seen map[string]bool, msg string) {
 	}
 }
 
-// matches reports whether events has one whose actor is not caller. This is
-// [WaitOptions.EveryEvent]'s own rule: every event counts, not only a
-// waking one.
-func matches(events []eventlog.Event, caller string) bool {
+// countOthers returns how many of events have an actor other than caller. A
+// session of caller writes under caller's name, so its events are not counted.
+func countOthers(events []eventlog.Event, caller string) int {
+	n := 0
 	for _, e := range events {
 		if e.Actor != caller {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // countWaking returns how many of tail are waking events for the wait of
