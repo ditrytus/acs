@@ -44,7 +44,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
       <div class="l2">
         <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} label=${session.label} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
-          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind}`} title=${n.title || null}>${n.label}</span>`) : null}
+          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind.replace(" ", "-")}`} title=${n.title || null}>${n.label}</span>`) : null}
         </span>
         <span key="relations" class="chips" data-cell="relations">
           ${waitsFor ? html`<span key="waits" class="chip rel">${waitsFor}</span>` : null}
@@ -111,6 +111,15 @@ function State({ freshness, restartWaits, now }) {
   return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
 }
 
+// The header's words about the relay. While the board does not answer, they say
+// nothing.
+function Relay({ relay, now, lost }) {
+  if (!relay || lost) return null;
+  if (!relay.running) return html`<span class="off" title="Nothing moves a task on an outside event unless a wait polls. acs up starts the relay.">The relay does not run</span>`;
+  if (!relay.last_pass) return html`<span class="on">No pass yet</span>`;
+  return html`<span class="on" title="The relay runs the poll pass.">Last pass ${formatAge(now - Date.parse(relay.last_pass))} ago</span>`;
+}
+
 // The project's emoji and name in the header. A long name is cut, so its
 // tooltip has all of it.
 function ProjectName({ name, emoji }) {
@@ -143,6 +152,7 @@ installFocus();
 const live = document.getElementById("live-status");
 const projectBox = document.getElementById("project");
 const banner = document.getElementById("banner");
+const relayBox = document.getElementById("relay");
 const freshness = createFreshness(Date.now());
 const count = document.getElementById("count");
 const list = document.getElementById("list");
@@ -284,6 +294,7 @@ function draw(tasks = shown) {
   live.classList.toggle("restart-waits", restartWaits.length > 0);
   render(html`<${State} freshness=${freshness} restartWaits=${restartWaits} now=${now} />`, live);
   render(html`<${Banner} freshness=${freshness} />`, banner);
+  render(html`<${Relay} relay=${roles.relay()} now=${now} lost=${lost} />`, relayBox);
   render(html`<${ProjectName} name=${roles.name()} emoji=${roles.emoji()} />`, projectBox);
   roles.show(now, lost);
   render(

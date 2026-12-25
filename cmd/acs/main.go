@@ -54,7 +54,7 @@ func init() {
 		{"prompt", "ID | --role TYPE [--status S] [--task ID] | --diff | --ack", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE] [--force-new]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"start", "TYPE [--permission-mode MODE] [--force-new]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
-		{"up", "[--dry-run] [--all] [--no-dashboard] [--no-otel]", "After a restart, bring back the project's sessions and the session that owns each task now (--all: every session that acs did not close), the dashboard and, when an OTLP endpoint is set, the trace exporter (a human only)", runUp},
+		{"up", "[--dry-run] [--all] [--no-dashboard] [--no-otel] [--no-relay]", "After a restart, bring back the project's sessions and the session that owns each task now (--all: every session that acs did not close), the dashboard, the relay and, when an OTLP endpoint is set, the trace exporter (a human only)", runUp},
 		{"dashboard", "[--url] [--port N] [--open] [--no-reexec]", "Serve the project as a web page and a JSON API, for the human only; --url prints its address and starts nothing", runDashboard},
 		{"otel", "[--once] [--replay] [--logs]", "Export every task as an OpenTelemetry trace, derived from the log, to an OTLP/HTTP endpoint", runOtel},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
@@ -73,6 +73,7 @@ func init() {
 		{"log", "[-n N] [--since TIME] [--until TIME]", "Show the most recent events, or a time window", runLog},
 		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION] [--settle DURATION] [--every-event] [--full] | --cursor | --reset-cursor[=SEQ]", "Block until a different actor's event, then print it", runWait},
 		{"poll", "[--last]", "Run each task's triggers once, and move a task whose probe fired; --last prints the record of the last pass", runPoll},
+		{"relay", "", "Run the triggers of the board at an interval, with no agent, until stopped; one relay for each board", runRelay},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
 		{"check", "[FILE | DIR...] | --event SEQ", "Validate a profile file, or a project's log against its profile, one or several projects at once, the scripts that the profile and acs.yaml name, and the acs move commands that the prose names; --event prints one event whole, even if the fold refuses it", runCheck},
 		{"profile", "migrate FILE | show [--merged] [--origin]", "Rewrite a profile's deprecated transitions list, or show it merged over its extends chain", runProfile},
@@ -135,7 +136,7 @@ func run(args []string) int {
 
 // longRunning names the commands that read the log and the profile again
 // each time they need them: they run for a long time.
-var longRunning = map[string]bool{"dashboard": true, "wait": true}
+var longRunning = map[string]bool{"dashboard": true, "relay": true, "wait": true}
 
 // versionNoticeExcluded names the commands [runCommand] never prints the
 // version notice after, because they already tell the caller what it would

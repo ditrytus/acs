@@ -111,6 +111,8 @@ background command, `acs wait`, which returns the moment a new event
 lands. This is why ACS needs one, and only one, session that never stops
 watching: everyone else can safely go idle.
 
+A trigger needs no session: `acs relay` runs its probe.
+
 ## Where to read next
 
 - [Getting started](getting-started.md): install `acs` and take one task

@@ -18,9 +18,8 @@ import (
 // "acs wait: ..." message, because runWait already printed the outcome.
 var errWaitTimeout = errors.New("wait: timeout, no match")
 
-// minWaitPoll is the least interval `acs wait --poll` accepts: a probe can
-// run real commands (for example `gh`), so it must not run too often.
-const minWaitPoll = 30 * time.Second
+// minWaitPoll is the least interval `acs wait --poll` accepts.
+const minWaitPoll = board.MinRelayInterval
 
 // defaultWaitSettle is `acs wait --settle`'s own default: long enough for a
 // hand-over's burst of events (a check, a link, a move, a stopped session)

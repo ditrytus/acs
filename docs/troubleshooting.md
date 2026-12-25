@@ -157,7 +157,7 @@ See [Hooks](agents.md#hooks).
 | `TASK moved to STATUS while a check or an action ran; the move is refused, try again` | A different actor moved the task while this move's check or action was still running. | Run the move again. |
 | `only a human can force a transition` | `--force` is human-only. | Ask a human to run it, or drop `--force`. |
 | `interrupted: the check ... was stopped`, or `action "NAME": interrupted: ...` | A signal stopped the move while a check or the script of an action ran. The task did not move. | Run the move again. |
-| `interrupted: the pass was cut short` | A signal stopped a polling pass. Moves that the pass made before the signal stay. | See them with `acs poll --last`. Then run `acs poll`, or start the wait again. |
+| `interrupted: the pass was cut short` | A signal stopped a polling pass. Moves that the pass made before the signal stay. | See them with `acs poll --last`. Then run `acs poll`, run `acs up` for the relay, or start the wait again. |
 | A check runs with no `acs` command that waits for it | An earlier version of `acs` was interrupted, or `acs` got SIGKILL. | Find it with `make check-queue` in the `acs` repository, or with `ps`, and stop it by its process ID. |
 | A `check:` command exits non-zero | The validator's shell command failed. `acs` shows its exit code and the last 20 lines (2 KB) of its output. | Fix what the command reports, then move again. |
 
@@ -169,11 +169,11 @@ Run `acs poll --last`, and read the record of the last pass:
 |---|---|---|
 | `TASK: waits for room: ...` | The probe fired, and a limit is full. | Wait for the limit to have room. A later pass makes the move. |
 | `TASK: not moved: ...` | The probe fired, but the task changed status after the pass started. | Read the task's history. A later pass runs the probes of its new status. |
-| `error: TASK: trigger NAME: ...` | The probe failed. It can fail in the shell of the wait and pass in your shell. | Fix what the message names. `acs wait` prints each such error only one time. |
+| `error: TASK: trigger NAME: ...` | The probe failed. It can fail in the tab of the relay, or in the shell of the wait, and pass in your shell. | Fix what the message names. `acs wait` prints each such error only one time, and `acs relay` prints it again only after a pass without it. |
 | `error: TASK: ...` with no trigger | The probe fired, and the move was refused: by a validator, an action or an agent limit. | Fix what the message names. When an action failed, the task is under "Needs you" ("Failed moves") with the action's output until the move is made, and the history gets a new line only when the failure differs from the last one of that move. A poll runs the action again at each pass where the trigger fires and makes the move when it passes. |
-| `did not end` | Something ended the process during the pass. | Start the wait again, or run `acs poll`. |
+| `did not end` | Something ended the process during the pass. | Run `acs up` for the relay, start the wait again, or run `acs poll`. |
 | `still runs` | The pass is not complete. A probe has a limit of 30 seconds. | Wait, then run `acs poll --last` again. |
-| An old `ended` time, or no record | No wait polls. | Start a wait with `--poll`. |
+| An old `ended` time, or no record | No relay and no wait polls. | Run `acs up`, or start a wait with `--poll`. |
 | None of the above | The probe did not exit 0, or the task entered its status after the pass started. | Run `acs poll`, or run the probe script by hand. |
 
 ## Editing a task

@@ -72,6 +72,9 @@ export function createRoles({ element, fetch }) {
     },
     name: () => project?.name || "",
     restartWaits: () => project?.restart_waits || [],
+    // relay says whether the relay runs and when the last pass was, null until
+    // a read gives it.
+    relay: () => project?.relay || null,
     // savedStateOff returns the line that says that the saved state is switched
     // off, "" while it is not.
     savedStateOff: () => project?.saved_state_off || "",

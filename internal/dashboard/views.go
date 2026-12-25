@@ -83,7 +83,8 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 // restart on a new binary waits for, and is empty while no restart waits.
 // Version is the running binary's own [version.Version];
 // AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
-// a project with no adoption record at all. Emoji is the project's own
+// a project with no adoption record at all. Relay says whether the relay runs.
+// Emoji is the project's own
 // [board.Config.Emoji], "" when it declares none.
 type projectView struct {
 	Name           string               `json:"name"`
@@ -101,7 +102,8 @@ type projectView struct {
 	RestartWaits   []string             `json:"restart_waits,omitempty"`
 	// SavedStateOff is the line of "Needs you" about a saved state that is
 	// switched off, empty while it is not.
-	SavedStateOff string `json:"saved_state_off,omitempty"`
+	SavedStateOff string    `json:"saved_state_off,omitempty"`
+	Relay         relayView `json:"relay"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
@@ -122,6 +124,8 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 		Version: version.Version, AdoptedVersion: adopted, RestartWaits: s.writes.waitsFor(),
 		SavedStateOff: p.SavedStateOffLine(),
 	}
+	// A record that cannot be read is logged by [hub.relayChanged].
+	v.Relay, _ = relayOf(p)
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}
@@ -329,6 +333,9 @@ type taskListItem struct {
 	// interrupt, because neither list names an interrupt status.
 	Column string `json:"column"`
 
+	// FailedMove is [newFailedMoveView] of the task.
+	FailedMove *failedMoveView `json:"failed_move,omitempty"`
+
 	// OpenableLinks is [openableLinks] of the task's links.
 	OpenableLinks []string `json:"openable_links,omitempty"`
 
@@ -341,6 +348,24 @@ type taskListItem struct {
 	// ShortcutsListed says that the task's status lists its shortcuts, an
 	// empty list included.
 	ShortcutsListed bool `json:"shortcuts_listed,omitempty"`
+}
+
+// A failedMoveView is the triggered move of a task whose action failed, in the
+// list answer: see [board.Task.FailedMove].
+type failedMoveView struct {
+	On     string `json:"on"`
+	To     string `json:"to"`
+	Action string `json:"action"`
+	Output string `json:"output"`
+}
+
+// newFailedMoveView returns the failed move of t, or nil when it has none.
+func newFailedMoveView(t *board.Task) *failedMoveView {
+	f := t.FailedMove()
+	if f == nil {
+		return nil
+	}
+	return &failedMoveView{On: f.On, To: f.To, Action: f.Action, Output: f.Output}
 }
 
 // listsShortcuts reports whether status of w has a list of shortcuts.

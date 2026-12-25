@@ -27,5 +27,8 @@
     }
   ],
   "version": "dev",
-  "adopted_version": "dev"
+  "adopted_version": "dev",
+  "relay": {
+    "running": false
+  }
 }

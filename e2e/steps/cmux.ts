@@ -284,6 +284,10 @@ Then('it has a tab named {string}', async ({ world }, name: string) => {
   expect(tabNames(await thatWorkspace(world))).toContain(name);
 });
 
+Then('that workspace has the tabs {string}, {string} and {string}', async ({ world }, first: string, second: string, third: string) => {
+  expect(tabNames(await thatWorkspace(world))).toEqual([first, second, third]);
+});
+
 Then('that workspace has the tabs {string} and {string}', async ({ world }, first: string, second: string) => {
   expect(tabNames(await thatWorkspace(world))).toEqual([first, second]);
 });

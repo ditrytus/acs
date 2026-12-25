@@ -64,7 +64,7 @@ Feature: cmux workspaces and tabs
     Then cmux has a workspace titled "🧭 <project name>" in the project's group
     And it has a tab named "coordinator"
     When the human runs acs up
-    Then that workspace has the tabs "coordinator" and "dashboard"
+    Then that workspace has the tabs "coordinator", "dashboard" and "relay"
     And acs up says the coordinator is alive and the dashboard is started
 
   Scenario: a renamed task retitles its workspace's description

@@ -115,6 +115,13 @@ func (p *Project) Poll() (PollResult, error) {
 	return p.poll("acs poll", nil)
 }
 
+// RelayPass is [Project.Poll] for `acs relay`: the pass and its moves take
+// their states from read, so that a process that runs many passes reads the
+// log once ([Follower.Next]).
+func (p *Project) RelayPass(read func() (*State, error)) (PollResult, error) {
+	return p.poll("acs relay", read)
+}
+
 // poll is [Project.Poll] for the command by. With waitRead set, the pass and
 // its moves take their states from it, as [Move] says; with nil, they read the
 // board as [Project.State] does. Each write still reads the log under its lock.

@@ -1,4 +1,4 @@
-package dashboard
+package reexec
 
 import (
 	"context"
@@ -141,10 +141,10 @@ func (d *drivenWatcher) wantOneExec(t *testing.T, when string) {
 	}
 }
 
-// TestWatchExecutableRestartsAfterTheFileGoesStable checks the happy path:
+// TestWatchRestartsAfterTheFileGoesStable checks the happy path:
 // a changed file, left alone, is exec'd once it has gone settle without
 // changing again.
-func TestWatchExecutableRestartsAfterTheFileGoesStable(t *testing.T) {
+func TestWatchRestartsAfterTheFileGoesStable(t *testing.T) {
 	d := driveWatcher(t, nil)
 
 	rewrite(t, d.path, "v2", time.Unix(2000, 0))
@@ -157,11 +157,11 @@ func TestWatchExecutableRestartsAfterTheFileGoesStable(t *testing.T) {
 	d.wantWait(t, testPoll)
 }
 
-// TestWatchExecutableWaitsForTheFileToStopChanging checks the stability
+// TestWatchWaitsForTheFileToStopChanging checks the stability
 // wait: a file rewritten in each settle window must not be exec'd while that
 // keeps up — an install still writing the binary — only once it finally goes
 // quiet.
-func TestWatchExecutableWaitsForTheFileToStopChanging(t *testing.T) {
+func TestWatchWaitsForTheFileToStopChanging(t *testing.T) {
 	d := driveWatcher(t, nil)
 
 	rewrite(t, d.path, "v2", time.Unix(2000, 0))
@@ -180,10 +180,10 @@ func TestWatchExecutableWaitsForTheFileToStopChanging(t *testing.T) {
 	d.wantWait(t, testPoll)
 }
 
-// TestWatchExecutableRetriesOnlyAfterTheNextChange checks the failure
+// TestWatchRetriesOnlyAfterTheNextChange checks the failure
 // rule: a failed exec leaves the process running and is not retried until
 // the file changes again, not on every following poll.
-func TestWatchExecutableRetriesOnlyAfterTheNextChange(t *testing.T) {
+func TestWatchRetriesOnlyAfterTheNextChange(t *testing.T) {
 	d := driveWatcher(t, errFailingExec)
 
 	rewrite(t, d.path, "v2", time.Unix(2000, 0))
@@ -204,9 +204,9 @@ func TestWatchExecutableRetriesOnlyAfterTheNextChange(t *testing.T) {
 	d.wantOneExec(t, "after the file changed again")
 }
 
-// TestWatchExecutableWaitFiresWithNoTimerSet checks the production timer: a
+// TestWatchWaitFiresWithNoTimerSet checks the production timer: a
 // watcher with no after field ends its waits on its own.
-func TestWatchExecutableWaitFiresWithNoTimerSet(t *testing.T) {
+func TestWatchWaitFiresWithNoTimerSet(t *testing.T) {
 	w := &reexecWatcher{}
 	<-w.wait(time.Millisecond)
 }
@@ -216,7 +216,7 @@ func TestWatchExecutableWaitFiresWithNoTimerSet(t *testing.T) {
 // the retry rule the test above checks.
 var errFailingExec = errors.New("exec: simulated failure")
 
-func TestWatchExecutableSettlesAgainWhenTheFileChangedWhileItWaited(t *testing.T) {
+func TestWatchSettlesAgainWhenTheFileChangedWhileItWaited(t *testing.T) {
 	d := &drivenWatcher{path: filepath.Join(t.TempDir(), "acs"), calls: make(chan string, 8)}
 	rewrite(t, d.path, "v1", time.Unix(1000, 0))
 	started, err := statExecutable(d.path)

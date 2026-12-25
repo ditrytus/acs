@@ -1,4 +1,6 @@
-package dashboard
+// Package reexec restarts a long-running command in place when the binary it
+// started from is installed again.
+package reexec
 
 import (
 	"context"
@@ -9,17 +11,17 @@ import (
 	"time"
 )
 
-// reexecPollInterval is how often [Server.WatchExecutable] compares the running
+// reexecPollInterval is how often [Watch] compares the running
 // binary's file against the one it last saw.
 const reexecPollInterval = 10 * time.Second
 
 // reexecStabilityWait is how long the executable's file must go unchanged
-// before [Server.WatchExecutable] treats an install as finished and restarts.
+// before [Watch] treats an install as finished and restarts.
 const reexecStabilityWait = 2 * time.Second
 
 // executableStat is a file's size and modification time: cheap enough to
 // poll every tick, and precise enough to tell a freshly installed binary
-// from the one a dashboard started with.
+// from the one the process started with.
 type executableStat struct {
 	modTime time.Time
 	size    int64
@@ -35,7 +37,7 @@ func statExecutable(path string) (executableStat, error) {
 }
 
 // changed reports whether b differs from a in size or modification time.
-// [Server.WatchExecutable] uses this one rule twice: to detect that the binary on
+// [Watch] uses this one rule twice: to detect that the binary on
 // disk changed since the last stat it took, and, given two stats taken
 // [reexecStabilityWait] apart, to tell whether the file has stopped
 // changing.
@@ -44,44 +46,43 @@ func changed(a, b executableStat) bool {
 }
 
 // reexecWatcher restarts the process it runs in when the binary it started
-// from changes on disk (d37: a running dashboard otherwise keeps the
-// binary it started with until a human restarts it by hand). A test sets
+// from changes on disk: a long-running process otherwise keeps the binary it
+// started with until a human restarts it by hand. A test sets
 // its exec, poll, settle and after fields, so it never calls the real
 // [syscall.Exec] and never waits the production intervals.
 type reexecWatcher struct {
-	path   string
-	exec   func(path string) error
-	poll   time.Duration
-	settle time.Duration
+	// command names the process in its log lines.
+	command string
+	path    string
+	exec    func(path string) error
+	poll    time.Duration
+	settle  time.Duration
 	// after is the timer of both the poll and the settle wait. A test sets
 	// it to control when each wait ends. A nil value means [time.After].
 	after func(time.Duration) <-chan time.Time
-	// hold is called before each exec, and returns when the process can be
-	// replaced (see [Server.holdRestart]). A nil value holds nothing. Its
-	// results are:
-	//   - release takes the hold back.
-	//   - waited reports whether the hold took time.
-	//   - ok is false when the watch must end with no exec.
-	hold func(ctx context.Context) (release func(), waited, ok bool)
+	// hold is called before each exec. A nil value holds nothing.
+	hold Hold
 }
 
-// WatchExecutable resolves the binary this process started from
-// ([os.Executable], resolved through symlinks) and watches it until ctx is
-// canceled. On a change, once the file has gone [reexecStabilityWait]
-// without changing again — an install still writing it — it waits until no
-// write from the page is in flight (see [Server.holdRestart]), logs one line
-// and replaces the process in place with [syscall.Exec], the same
-// arguments and environment; the new process rebinds the dashboard's port,
-// and the page's own EventSource reconnects, as it does after any lost
-// connection.
+// A Hold returns when the process can be replaced. release takes the hold
+// back. waited reports whether the hold took time, and ok is false when the
+// watch must end with no restart.
+type Hold func(ctx context.Context) (release func(), waited, ok bool)
+
+// Watch resolves the binary this process started from ([os.Executable],
+// resolved through symlinks) and watches it until ctx is canceled. On a
+// change, once the file has gone [reexecStabilityWait] without changing again —
+// an install still writing it — it waits for hold, logs one line that names
+// command and replaces the process in place with [syscall.Exec], with the same
+// arguments and environment. A nil hold holds nothing.
 //
-// A failure to exec is logged and leaves the process running: [reexecWatcher.run]
-// does not retry it until the file changes again, so a persistent failure
-// logs once per install, not once per poll.
-func (s *Server) WatchExecutable(ctx context.Context) {
+// A failure to exec is logged and leaves the process running: it is not tried
+// again until the file changes again, so a persistent failure logs once per
+// install, not once per poll.
+func Watch(ctx context.Context, command string, hold Hold) {
 	path, err := os.Executable()
 	if err != nil {
-		log.Printf("acs dashboard: warning: could not watch the installed binary: %v", err)
+		log.Printf("%s: warning: could not watch the installed binary: %v", command, err)
 		return
 	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
@@ -89,10 +90,10 @@ func (s *Server) WatchExecutable(ctx context.Context) {
 	}
 	started, err := statExecutable(path)
 	if err != nil {
-		log.Printf("acs dashboard: warning: could not watch the installed binary: %v", err)
+		log.Printf("%s: warning: could not watch the installed binary: %v", command, err)
 		return
 	}
-	w := &reexecWatcher{path: path, exec: execInPlace, poll: reexecPollInterval, settle: reexecStabilityWait, hold: s.holdRestart}
+	w := &reexecWatcher{command: command, path: path, exec: execInPlace, poll: reexecPollInterval, settle: reexecStabilityWait, hold: hold}
 	w.run(ctx, started)
 }
 
@@ -115,9 +116,9 @@ func (w *reexecWatcher) run(ctx context.Context, started executableStat) {
 			return
 		}
 		started = stable
-		log.Printf("acs dashboard: restarting: the installed binary changed (%s)", w.path)
+		log.Printf("%s: restarting: the installed binary changed (%s)", w.command, w.path)
 		if err := w.exec(w.path); err != nil {
-			log.Printf("acs dashboard: warning: could not restart: %v", err)
+			log.Printf("%s: warning: could not restart: %v", w.command, err)
 			release()
 		}
 	}
@@ -181,7 +182,7 @@ func (w *reexecWatcher) waitStable(ctx context.Context, last executableStat) (st
 
 // execInPlace replaces the running process with the binary at path, using
 // the process's own argument list and environment, so the new process
-// keeps the same flags and rebinds the same port.
+// keeps the same flags.
 func execInPlace(path string) error {
 	return syscall.Exec(path, os.Args, os.Environ())
 }

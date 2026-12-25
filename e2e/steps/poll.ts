@@ -36,7 +36,7 @@ export function pollOutcome(world: World): Promise<CliOutcome> {
   return polls.get(world)!.outcome;
 }
 
-const lastPass = async (world: World) => (await world.project.acsOutcome('poll', '--last')).stdout;
+export const lastPass = async (world: World) => (await world.project.acsOutcome('poll', '--last')).stdout;
 
 // A poll of a task with a slow probe stays open, so that a later step can act
 // while the probe runs.

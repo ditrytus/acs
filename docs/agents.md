@@ -164,8 +164,9 @@ the error says that a session may be running and where to look. acs then
 closes nothing: look there before you start the session again.
 
 `acs up` shows the same warnings on the line of the session. The log holds
-no reference of the dashboard tab or the `otel` tab, so `acs up` does not
-find, or close, such a tab if it has no name: close it by hand.
+no reference of the dashboard tab, the `otel` tab or the `relay` tab, so
+`acs up` does not find, or close, such a tab if it has no name: close it by
+hand.
 
 ## Spawning a session
 
