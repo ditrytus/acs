@@ -405,11 +405,11 @@ acs start: resumed harness session 3f1a2b9c-...
 ## `acs up`
 
 ```
-acs up [--dry-run] [--all] [--no-dashboard] [--no-otel]
+acs up [--dry-run] [--all] [--no-dashboard] [--no-otel] [--no-relay]
 ```
 
 Brings back the sessions of the project that are necessary now, the
-dashboard, and, when an OTLP endpoint is set, the trace exporter. After a restart: open cmux, then run `acs up` in it, or let
+dashboard, the [relay](#acs-relay), and, when an OTLP endpoint is set, the trace exporter. After a restart: open cmux, then run `acs up` in it, or let
 [cmux run it at its start](dashboard-app.md#cmux-starts-the-dashboard). Human
 only, as `acs start` is. Run it again at any time: it leaves alone what
 runs, and that includes what cmux resumed itself.
@@ -417,7 +417,7 @@ runs, and that includes what cmux resumed itself.
 `acs up` examines this set: the coordinator, always (it starts fresh when the project never
 had one); every other project agent type whose last session acs did not
 close; every agent type whose last session on a task that is not in a
-done-category status acs did not close; and the dashboard. Not every
+done-category status acs did not close; the dashboard; and the relay. Not every
 member of the set comes back.
 
 For a task, only the session of the agent type that owns the status of the
@@ -467,7 +467,7 @@ pointer typed, and `acs up` waits for the turn that it starts.
 
 The order is the task sessions by priority, then the project agents with
 the coordinator last, so that it reads a board on which everything is up,
-then the dashboard. One failure does not stop the rest. The command prints
+then the dashboard, the trace exporter and the relay. One failure does not stop the rest. The command prints
 one line for each member, and exits with a status that is not zero when any
 line failed:
 
@@ -482,6 +482,7 @@ architect: skipped: its session is dead (its session ended) and the log holds no
 coordinator: resumed
 dashboard: started fresh: it does not answer on port 7413
 otel: started
+relay: started
 ```
 
 The dashboard runs `acs dashboard` in the tab `dashboard` of the project
@@ -490,7 +491,7 @@ project answers on its port, wherever it was started. If it does not,
 `acs up` closes a tab with that place, if there is one, and starts a new
 one. `--no-dashboard` leaves it out.
 
-The last line is `acs otel`, the trace exporter. It is `skipped: not
+The next line is `acs otel`, the trace exporter. It is `skipped: not
 configured` when no OTLP endpoint is set (see [`acs otel`](#acs-otel)),
 `alive` when an `acs otel` process runs for the project, found by its
 arguments `-C ROOT otel`, and `started` when `acs up` starts one. It runs
@@ -499,7 +500,13 @@ shell that ran `acs up`, so `acs up` writes the `OTEL_*` variables of that
 shell, headers included, into the launcher script, which only its owner can
 read. Without a window backend (`ACS_BACKEND=none`) the process runs
 detached, and its output goes to `prompts/acs-NAME-otel.log`. `--no-otel`
-leaves it out; `--no-dashboard` does not affect it. `--dry-run` prints
+leaves it out; `--no-dashboard` does not affect it.
+
+The last line is [`acs relay`](#acs-relay). It is `alive` when a relay runs
+for the board, wherever it was started. If none runs, `acs up` starts one in
+the tab `relay` of the project workspace, and the line is `started`. With
+`ACS_BACKEND=none` there is no tab, so nothing runs, as for the dashboard.
+`--no-relay` leaves it out. `--dry-run` prints
 the same lines and changes nothing: no event, no start, no close, no
 message. `ACS_BACKEND=cmux|terminal|none` overrides the backend, as for
 `acs start`.
@@ -1009,8 +1016,11 @@ the wait does not print an event that came before it, and the same holds
 after `--reset-cursor` with no value. `--timeout` gives up after
 `DURATION` with no match, and exits 3. `--poll DURATION` (30 seconds
 minimum) also runs an `acs poll` pass at that interval while it waits,
-so a trigger's own move can end the wait too. When such a wait ends, it
-prints the summary line of its last pass (see [`acs poll`](#acs-poll)).
+so a trigger's own move can end the wait too. While a
+[relay](#acs-relay) runs for the board, the wait runs no pass: the relay
+does, and its moves end the wait as any event does. When the relay stops,
+the wait runs the pass again at its next interval. A wait that ran a pass
+prints the summary line of its last one (see [`acs poll`](#acs-poll)).
 `--cursor` prints the caller's stored cursor, how many events follow it,
 and how many of those are waking, then exits; `--reset-cursor` (human
 only) sets or clears it.
@@ -1126,7 +1136,7 @@ error: see
 to standard error.
 
 `acs poll --last` runs no probe. It prints the record of the last pass,
-whether `acs poll` or `acs wait --poll` ran it:
+whether `acs poll`, `acs wait --poll` or `acs relay` ran it:
 
 ```
 $ acs poll --last
@@ -1145,6 +1155,44 @@ log. With no record, `acs poll --last` prints
 An interrupted pass, of `acs poll` or of `acs wait --poll`, stops its probes
 (see [Transitions](concepts.md#transitions)). It makes no more moves, its
 record says `did not end`, and the command ends by the signal.
+
+## `acs relay`
+
+```
+acs relay
+```
+
+Runs the pass of [`acs poll`](#acs-poll) for the board, again and again, until
+you stop it. No agent has to run for a trigger to move a task. [`acs
+up`](#acs-up) starts it in a tab of the project workspace.
+
+The first pass runs at once. Each next pass starts 90 seconds after the last
+one ended. To change the interval, set it in `acs.yaml`, as a duration of 30
+seconds or more:
+
+```yaml
+relay:
+  interval: 2m
+```
+
+The relay loads the project again when `acs.yaml` or a file of the profile
+changes. When the `acs` binary is installed again, it restarts itself between
+two passes. It prints each move, and each distinct error of a probe or of a
+move once. Read the last pass with `acs poll --last`.
+
+One relay runs for a board. A second `acs relay` ends with an error that
+names the first:
+
+```
+$ acs relay
+acs relay: a relay already runs for this board (pid 4711, started 2026-09-20T17:07:00Z)
+```
+
+The record of the running relay is the file `prompts/relay/relay.json` beside
+the board. It is not in the log. The relay removes it when it stops. A record
+whose process is gone does not count. While a relay runs, [`acs wait
+--poll`](#acs-wait) runs no pass, and the dashboard shows the age of the last
+pass; with no relay the dashboard says so.
 
 ## `acs workflow`
 

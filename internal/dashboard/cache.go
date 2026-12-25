@@ -108,6 +108,10 @@ type hub struct {
 	gone      map[board.SessionProcess]time.Time
 	alive     map[board.SessionProcess]bool
 
+	// relayRunning and relayPass are what [hub.relayChanged] saw last.
+	relayRunning bool
+	relayPass    time.Time
+
 	// processGone is [board.Project.ProcessGone], so that a test can
 	// answer for the process table.
 	processGone func(p *board.Project, proc board.SessionProcess, seenAlive bool) bool
@@ -132,6 +136,7 @@ func newHub(p *board.Project) (*hub, error) {
 		return nil, err
 	}
 	h.checkProcesses()
+	h.relayChanged()
 	return h, nil
 }
 
@@ -363,7 +368,8 @@ func (h *hub) tick() {
 		}
 	}
 	died := h.checkProcesses()
-	if h.staleDue(state, newEvents || beat) || beat || died {
+	relay := h.relayChanged()
+	if h.staleDue(state, newEvents || beat) || beat || died || relay {
 		h.broadcast([]byte(refreshFrame))
 	}
 	if !newEvents {

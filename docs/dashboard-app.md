@@ -142,7 +142,7 @@ What this way costs:
 - A cmux window opens when you log in. The dashboard runs only while cmux
   runs.
 - `acs up` starts more than the dashboard. It also starts the coordinator
-  and the sessions that are necessary, and the trace exporter. These
+  and the sessions that are necessary, the relay, and the trace exporter. These
   sessions use tokens while you do not look at them. `acs up` has no flag
   that starts only the dashboard.
 - The rule operates at each start of cmux, not only at login. It also

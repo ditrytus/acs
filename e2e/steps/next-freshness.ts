@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { developerSession } from './next.ts';
@@ -167,7 +169,13 @@ Then('the row of {string} shows the new sign of life without a reload', async ({
 Given('a board with no relay', async () => {});
 
 Given('a relay that is alive on the board and made a pass 2 minutes ago', async ({ world }) => {
-  await startRelay(world, { ACS_FIXTURE_NOW: new Date(Date.now() - 2 * 60_000).toISOString().replace(/\.\d+Z$/, 'Z') });
+  await startRelay(world);
+  // The record of that pass, moved back in time. The relay writes the next
+  // one only after its interval.
+  const record = join(world.project.dir, 'prompts', 'poll', 'last.json');
+  const pass = JSON.parse(await readFile(record, 'utf8'));
+  const at = new Date(Date.now() - 2 * 60_000).toISOString();
+  await writeFile(record, JSON.stringify({ ...pass, started: at, ended: at }));
 });
 
 Then('the page says that the relay does not run', async ({ world }) => {

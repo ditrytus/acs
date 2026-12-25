@@ -83,7 +83,8 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 // restart on a new binary waits for, and is empty while no restart waits.
 // Version is the running binary's own [version.Version];
 // AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
-// a project with no adoption record at all. Emoji is the project's own
+// a project with no adoption record at all. Relay says whether the relay runs.
+// Emoji is the project's own
 // [board.Config.Emoji], "" when it declares none.
 type projectView struct {
 	Name           string               `json:"name"`
@@ -101,7 +102,8 @@ type projectView struct {
 	RestartWaits   []string             `json:"restart_waits,omitempty"`
 	// SavedStateOff is the line of "Needs you" about a saved state that is
 	// switched off, empty while it is not.
-	SavedStateOff string `json:"saved_state_off,omitempty"`
+	SavedStateOff string    `json:"saved_state_off,omitempty"`
+	Relay         relayView `json:"relay"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
@@ -122,6 +124,11 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 		Version: version.Version, AdoptedVersion: adopted, RestartWaits: s.writes.waitsFor(),
 		SavedStateOff: p.SavedStateOffLine(),
 	}
+	relay, err := relayOf(p)
+	if err != nil {
+		return projectView{}, err
+	}
+	v.Relay = relay
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}

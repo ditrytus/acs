@@ -67,6 +67,9 @@ type Config struct {
 	// secret.
 	Otel *OtelConfig `yaml:"otel,omitempty"`
 
+	// Relay configures `acs relay`.
+	Relay *RelayConfig `yaml:"relay,omitempty"`
+
 	// Repos maps a repository name to its own workdir and worktrees
 	// directory, for a project whose work spans more than one repository. A
 	// task selects an entry with its own "repo" label ([RepoLabel]); see
@@ -115,6 +118,31 @@ type OtelConfig struct {
 	// record too, as `--logs` does. A backend may bill logs apart from
 	// traces, so it is off unless set.
 	Logs bool `yaml:"logs,omitempty"`
+}
+
+// MinRelayInterval is the least interval between the passes of `acs relay`,
+// and of `acs wait --poll`: a probe can run real commands, so it must not run
+// too often.
+const MinRelayInterval = 30 * time.Second
+
+// defaultRelayInterval is the interval of a project that sets none.
+const defaultRelayInterval = 90 * time.Second
+
+// A RelayConfig is the `relay` key of [Config].
+type RelayConfig struct {
+	// Interval is the time from the end of a pass to the start of the next,
+	// as a Go duration of [MinRelayInterval] or more. Empty means 90s.
+	Interval string `yaml:"interval,omitempty"`
+}
+
+// RelayInterval returns the interval between the passes of `acs relay`.
+func (c Config) RelayInterval() time.Duration {
+	if c.Relay != nil {
+		if d, err := time.ParseDuration(c.Relay.Interval); err == nil && d >= MinRelayInterval {
+			return d
+		}
+	}
+	return defaultRelayInterval
 }
 
 // A RepoConfig is one entry of [Config.Repos]: a repository's own workdir,
@@ -180,6 +208,11 @@ func (c Config) Validate() error {
 	}
 	if c.Emoji != "" && !validEmoji(c.Emoji) {
 		errs = append(errs, fmt.Errorf("emoji %q must be exactly one emoji", c.Emoji))
+	}
+	if c.Relay != nil && c.Relay.Interval != "" {
+		if d, err := time.ParseDuration(c.Relay.Interval); err != nil || d < MinRelayInterval {
+			errs = append(errs, fmt.Errorf("relay.interval %q must be a duration of %s or more", c.Relay.Interval, MinRelayInterval))
+		}
 	}
 	for name, r := range c.Repos {
 		if r.Workdir == "" {

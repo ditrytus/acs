@@ -200,7 +200,7 @@ func (pl Place) String() string { return pl.Workspace + " " + pl.Tab }
 // [Place.Others].
 func (p *Project) otherTabs() string {
 	names := slices.Sorted(maps.Keys(p.Profile.Agents))
-	return strings.Join(append(names, DashboardAgent, OtelAgent), " ")
+	return strings.Join(append(names, DashboardAgent, OtelAgent, RelayAgent), " ")
 }
 
 // taskPlace returns the [Place] of t's own session of agent: the workspace

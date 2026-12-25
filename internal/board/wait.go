@@ -118,8 +118,9 @@ type WaitResult struct {
 // ends the wait, with no settling and no quiet-backlog limit.
 //
 // With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
-// at that interval while it waits. The first pass runs after the first read of
-// the log. Each pass takes its states from the wait's [Follower], so a pass that
+// at that interval while it waits, except while a relay runs for the board
+// ([Project.LiveRelay]): the relay runs the pass then. The first pass runs after
+// the first read of the log. Each pass takes its states from the wait's [Follower], so a pass that
 // writes nothing decodes only the events that the log gained since the wait's
 // last read. A write of a pass starts from the saved state under the log's lock,
 // as each write does. A move
@@ -255,6 +256,9 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			follower = moved
 		}
+		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) && p.relayPasses(opts.Errors, seenErrors) {
+			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+		}
 		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll", read)
 			if errors.Is(err, ErrInterrupted) {
@@ -371,6 +375,17 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			time.Sleep(sleep)
 		}
 	}
+}
+
+// relayPasses reports whether a relay runs, so that the wait runs no pass of
+// its own. A record that cannot be read counts as no relay, and the error goes
+// to w once.
+func (p *Project) relayPasses(w io.Writer, seen map[string]bool) bool {
+	_, live, err := p.LiveRelay()
+	if err != nil {
+		reportOnce(w, seen, "could not read the record of the relay: "+err.Error())
+	}
+	return live
 }
 
 // reportOnce writes msg to w, followed by a newline, unless seen already

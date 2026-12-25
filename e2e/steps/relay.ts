@@ -32,15 +32,16 @@ async function setRelayInterval(world: World): Promise<void> {
 // startRelay starts a relay and returns when its first pass has ended.
 export async function startRelay(world: World, exported: Record<string, string> = {}): Promise<Relay> {
   await setRelayInterval(world);
-  const running = world.project.startAsWithEnv(exported, '', '', 'relay');
-  const relay: Relay = { outcome: outcomeOf(running), kill: () => void running.child.kill('SIGTERM') };
+  const { running, kill } = world.project.start(['relay'], undefined, exported);
+  const relay: Relay = { outcome: outcomeOf(running), kill };
   relays.set(world, relay);
   await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/^last pass: acs relay, .*, ended /);
   return relay;
 }
 
 Given('no coordinator session', async ({ world }) => {
-  expect((await world.project.events()).filter((e) => e.type.endsWith('.session.spawned'))).toEqual([]);
+  const spawned = (await world.project.events()).filter((e) => e.type.endsWith('.session.spawned'));
+  expect(spawned.filter((e) => e.data!.agent === 'coordinator')).toEqual([]);
 });
 
 When('the relay runs one pass', async ({ world }) => {
@@ -61,10 +62,13 @@ Given('a relay that was stopped', async ({ world }) => {
 
 When('the coordinator waits with a poll', async ({ world }) => {
   const after = String(await world.project.lastSequence());
+  // The wait adds a line to the trace after the pass of its first turn.
+  const trace = join(world.project.dir, 'wait-trace');
   waits.set(
     world,
-    outcomeOf(world.project.startAsWithEnv({}, 'coordinator', '', 'wait', '--after', after, '--poll', interval, '--settle', '0', '--timeout', '2m')),
+    outcomeOf(world.project.startAsWithEnv({ ACS_FIXTURE_WAIT_TRACE: trace }, 'coordinator', '', 'wait', '--after', after, '--poll', interval, '--settle', '0', '--timeout', '2m')),
   );
+  await expect.poll(() => readFile(trace, 'utf8').catch(() => ''), { timeout: 20_000 }).toContain('\n');
 });
 
 When('the trigger starts to fire', async ({ world }) => {
