@@ -166,7 +166,7 @@ func runStart(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs start TYPE [--permission-mode MODE] [--force-new]"); err != nil {
+	if err := exactly(1, pos, synopsis("start")); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)
@@ -310,7 +310,7 @@ func runEdit(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]"); err != nil {
+	if err := exactly(1, pos, synopsis("edit")); err != nil {
 		return err
 	}
 	e.ID = pos[0]
@@ -547,7 +547,7 @@ func runShow(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	const usage = "acs show [ID] [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]"
+	usage := synopsis("show")
 	if len(pos) > 1 {
 		return errors.New("usage: " + usage)
 	}
@@ -635,7 +635,7 @@ func runShow(dir string, args []string) error {
 }
 
 func runPrompt(dir string, args []string) error {
-	const usage = "acs prompt ID | acs prompt --role TYPE [--status S] [--task ID] | acs prompt --diff | acs prompt --ack"
+	usage := synopsis("prompt")
 	fs := newFlags("prompt")
 	role := fs.String("role", "", "print the composed prompt for this agent type or the coordinator, instead of a task's owner")
 	status := fs.String("status", "", "with --role, limit the generated entries to this status, as a preview")
@@ -745,7 +745,7 @@ func runSpawn(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new]"); err != nil {
+	if err := exactly(1, pos, synopsis("spawn")); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)
@@ -813,7 +813,7 @@ func runMove(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(2, pos, "acs move ID STATUS [--note TEXT] [--force]"); err != nil {
+	if err := exactly(2, pos, synopsis("move")); err != nil {
 		return err
 	}
 	if err := refuseDash(m.Note); err != nil {
@@ -932,7 +932,7 @@ func runAsk(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 1 {
-		return errors.New("usage: acs ask ID [--blocked-by OTHER-ID] [--file F] [TEXT]")
+		return errors.New("usage: " + synopsis("ask"))
 	}
 	text, err := recordText(*file, pos[1:])
 	if err != nil {
@@ -968,7 +968,7 @@ func runAnswer(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
-		return errors.New("usage: acs answer ID [--question N] [--file F] TEXT")
+		return errors.New("usage: " + synopsis("answer"))
 	}
 	text, err := textOrFile(*file, pos[1:])
 	if err != nil {
@@ -1030,7 +1030,7 @@ func runNote(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
-		return errors.New("usage: acs note ID [--file F] TEXT")
+		return errors.New("usage: " + synopsis("note"))
 	}
 	text, err := recordText(*file, pos[1:])
 	if err != nil {
@@ -1054,7 +1054,7 @@ func runAssume(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
-		return errors.New("usage: acs assume ID [--file F] TEXT")
+		return errors.New("usage: " + synopsis("assume"))
 	}
 	text, err := recordText(*file, pos[1:])
 	if err != nil {
@@ -1076,7 +1076,7 @@ func runAck(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 1 {
-		return errors.New("usage: acs ack ID [SEQ...]")
+		return errors.New("usage: " + synopsis("ack"))
 	}
 	seqs, err := parseSeqs(pos[1:])
 	if err != nil {
@@ -1101,7 +1101,7 @@ func runReject(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 2 || (*file == "" && len(pos) < 3) {
-		return errors.New("usage: acs reject ID SEQ [--file F] NOTE")
+		return errors.New("usage: " + synopsis("reject"))
 	}
 	text, err := textOrFile(*file, pos[2:])
 	if err != nil {
@@ -1130,7 +1130,7 @@ func runWithdraw(dir string, args []string) error {
 		return err
 	}
 	if len(pos) < 2 || (*file == "" && len(pos) < 3) {
-		return errors.New("usage: acs withdraw ID SEQ [--file F] NOTE")
+		return errors.New("usage: " + synopsis("withdraw"))
 	}
 	text, err := textOrFile(*file, pos[2:])
 	if err != nil {
@@ -1170,7 +1170,7 @@ func runLink(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(3, pos, "acs link ID KIND URL"); err != nil {
+	if err := exactly(3, pos, synopsis("link")); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)
@@ -1192,7 +1192,7 @@ func runApprove(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs approve ID [--note TEXT]"); err != nil {
+	if err := exactly(1, pos, synopsis("approve")); err != nil {
 		return err
 	}
 	if err := refuseDash(note); err != nil {
@@ -1828,7 +1828,7 @@ func warnStaleRecord(p *board.Project, dir, name, kind, whyStale string) {
 
 func runProfile(dir string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: acs profile migrate FILE | acs profile show [--merged] [--origin]")
+		return errors.New("usage: " + synopsis("profile"))
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
@@ -1972,7 +1972,7 @@ func runAdopt(dir string, args []string) error {
 		return err
 	}
 	if len(pos) > 1 {
-		return errors.New("usage: acs adopt [VERSION]")
+		return errors.New("usage: " + synopsis("adopt"))
 	}
 	ver := ""
 	if len(pos) == 1 {

@@ -45,14 +45,14 @@ var commands []command
 
 func init() {
 	commands = []command{
-		{"init", "--name N --prefix P --profile REF [--workdir DIR] [--knowledge DIR]", "Make a directory a project root, and, with --profile, a project profile that extends it", runInit},
-		{"create", "--title T [--type T] [--blocked-by IDS] [--after IDS] [--stacked-on ID] [--body TEXT] [--priority N] [--label NAME=VALUE]", "Record a new task", runCreate},
+		{"init", "--name N --prefix P --profile REF [--workdir DIR] [--knowledge DIR] [--worktrees DIR] [--checkpoint push|local|off] [--live]", "Make a directory a project root, and, with --profile, a project profile that extends it", runInit},
+		{"create", "--title T [--type T] [--id ID] [--blocked-by IDS] [--after IDS] [--stacked-on ID] [--body TEXT] [--priority N] [--label NAME=VALUE]", "Record a new task", runCreate},
 		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]", "Change the title, the body, the blockers, the base task, the priority or the labels of a task", runEdit},
-		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all] [--label NAME=VALUE]", "Show all the tasks and their statuses", runList},
-		{"limits", "[-o table|json]", "Show how full each limit of the profile is: the named limits, then the limits of the agent types", runLimits},
-		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
-		{"prompt", "ID | --role TYPE [--status S] [--task ID]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
-		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
+		{"list", "[-o|--output table|yaml|json|csv|mermaid] [--full] [--all] [--stale] [--where KEY=VALUE] [--status V] [--owner V] [--type V] [--label NAME=VALUE]", "Show all the tasks and their statuses", runList},
+		{"limits", "[-o|--output table|json]", "Show how full each limit of the profile is: the named limits, then the limits of the agent types", runLimits},
+		{"show", "[ID] [-o|--output text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
+		{"prompt", "ID | --role TYPE [--status S] [--task ID] | --diff | --ack", "Print the composed prompt of a task's owner, or of a role", runPrompt},
+		{"spawn", "ID [--cwd DIR] [--permission-mode MODE] [--force-new]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"start", "TYPE [--permission-mode MODE] [--force-new]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
 		{"up", "[--dry-run] [--all] [--no-dashboard] [--no-otel] [--no-relay]", "After a restart, bring back the project's sessions and the session that owns each task now (--all: every session that acs did not close), the dashboard, the relay and, when an OTLP endpoint is set, the trace exporter (a human only)", runUp},
 		{"dashboard", "[--url] [--port N] [--open] [--no-reexec]", "Serve the project as a web page and a JSON API, for the human only; --url prints its address and starts nothing", runDashboard},
@@ -72,7 +72,7 @@ func init() {
 		{"checkpoint", "[--push=false] [--push-only]", "Commit the log to its git ref and push the ref", runCheckpoint},
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
 		{"log", "[-n N] [--since TIME] [--until TIME]", "Show the most recent events, or a time window", runLog},
-		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION]", "Block until a different actor's event, then print it", runWait},
+		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION] [--settle DURATION] [--every-event] [--full] | --cursor | --reset-cursor[=SEQ]", "Block until a different actor's event, then print it", runWait},
 		{"poll", "[--last]", "Run each task's triggers once, and move a task whose probe fired; --last prints the record of the last pass", runPoll},
 		{"relay", "", "Run the triggers of the board at an interval, with no agent, until stopped; one relay for each board", runRelay},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
@@ -288,6 +288,16 @@ func parseNone(fs *flag.FlagSet, args []string) error {
 		err = fmt.Errorf("the argument %q is not expected", pos[0])
 	}
 	return err
+}
+
+// synopsis returns the usage of the command name, as the command list gives it.
+func synopsis(name string) string {
+	for _, c := range commands {
+		if c.name == name {
+			return strings.TrimSpace("acs " + name + " " + c.args)
+		}
+	}
+	return "acs " + name
 }
 
 func newFlags(name string) *flag.FlagSet {

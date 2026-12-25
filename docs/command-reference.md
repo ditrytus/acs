@@ -36,7 +36,7 @@ project. `acs -h`, `acs --help` or `acs help` prints the command list;
 ## `acs init`
 
 ```
-acs init --name N --prefix P --profile REF [--workdir D] [--knowledge D] [--worktrees D] [--checkpoint push|local|off] [--live]
+acs init --name N --prefix P --profile REF [--workdir DIR] [--knowledge DIR] [--worktrees DIR] [--checkpoint push|local|off] [--live]
 ```
 
 Makes `DIR` (or the current directory) a project root: writes `acs.yaml`
@@ -131,7 +131,7 @@ acs edit: DEMO-1 is done; a done task is not edited
 ## `acs list`
 
 ```
-acs list [-o table|yaml|json|csv|mermaid] [--full] [--all] [--stale] [--where KEY=VALUE] [--status V] [--owner V] [--type V] [--label NAME=VALUE]
+acs list [-o|--output table|yaml|json|csv|mermaid] [--full] [--all] [--stale] [--where KEY=VALUE] [--status V] [--owner V] [--type V] [--label NAME=VALUE]
 ```
 
 Shows every task. `-o` (or `--output`) picks the format; `table` is the
@@ -164,7 +164,7 @@ separated by a space.
 ## `acs limits`
 
 ```
-acs limits [-o table|json]
+acs limits [-o|--output table|json]
 ```
 
 Shows how full each limit of the profile is: one line for each limit, with
@@ -189,7 +189,7 @@ command prints `no limits` (with `-o json`, an empty list) and exits 0.
 ## `acs show`
 
 ```
-acs show [ID] [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
+acs show [ID] [-o|--output text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
 ```
 
 With no ID, `acs show` shows the task in `ACS_TASK`, or else the task of
