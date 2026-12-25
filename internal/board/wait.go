@@ -48,7 +48,9 @@ type WaitOptions struct {
 
 	// Errors receives each distinct error that a TriggerPoll run returns,
 	// and each distinct failure to read a changed profile, once, as a line
-	// of text. Nil discards them.
+	// of text. While a relay runs, it receives each error of the relay's
+	// pass in the same way, and again when the error comes back after a pass
+	// without it. Nil discards them.
 	Errors io.Writer
 
 	// Settle is how long Wait keeps collecting events after the first
@@ -120,7 +122,9 @@ type WaitResult struct {
 //
 // With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
 // at that interval while it waits, except while a relay runs for the board
-// ([Project.LiveRelay]): the relay runs the pass then. The first pass runs after
+// ([Project.LiveRelay]): the relay runs the pass then, and Wait reads the record
+// of the last pass ([Project.LastPoll]) and writes the errors of the relay to
+// [WaitOptions.Errors]. The first pass runs after
 // the first read of the log. Each pass takes its states from the wait's [Follower], so a pass that
 // writes nothing decodes only the events that the log gained since the wait's
 // last read. A write of a pass starts from the saved state under the log's lock,
@@ -179,6 +183,8 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	}
 	var nextTriggerPoll time.Time
 	seenErrors := map[string]bool{}
+	relayLive := false
+	var relayErrors map[string]bool
 	if opts.TriggerPoll > 0 {
 		nextTriggerPoll = time.Now()
 	}
@@ -257,8 +263,13 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			follower = moved
 		}
-		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) && p.relayPasses(opts.Errors, seenErrors) {
-			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) {
+			if relayLive = p.relayPasses(opts.Errors, seenErrors); relayLive {
+				nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+			}
+		}
+		if relayLive {
+			relayErrors = p.reportRelayErrors(opts.Errors, seenErrors, relayErrors)
 		}
 		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll", read)
@@ -387,6 +398,35 @@ func (p *Project) relayPasses(w io.Writer, seen map[string]bool) bool {
 		reportOnce(w, seen, "could not read the record of the relay: "+err.Error())
 	}
 	return live
+}
+
+// reportRelayErrors writes to w each error of the relay's last pass that seen
+// does not have. last holds the errors of the last complete pass that was read,
+// and the result replaces it. An error of last that a later complete pass does
+// not have leaves seen, so that it is written again when it comes back.
+func (p *Project) reportRelayErrors(w io.Writer, seen, last map[string]bool) map[string]bool {
+	pass, ok, err := p.readPollRecord()
+	if err != nil {
+		reportOnce(w, seen, "could not read the record of the last pass: "+err.Error())
+	}
+	if !ok || pass.By != passByRelay {
+		return last
+	}
+	now := map[string]bool{}
+	for _, msg := range pass.Errors {
+		reportOnce(w, seen, msg)
+		now[msg] = true
+	}
+	// A pass that still runs has not met each of its errors yet.
+	if pass.Ended.IsZero() {
+		return last
+	}
+	for msg := range last {
+		if !now[msg] {
+			delete(seen, msg)
+		}
+	}
+	return now
 }
 
 // reportOnce writes msg to w, followed by a newline, unless seen already
