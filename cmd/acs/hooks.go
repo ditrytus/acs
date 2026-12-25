@@ -107,7 +107,7 @@ func logHookError(kind string, err error) {
 // runHooks implements `acs hooks install|status|uninstall [--dir DIR]`.
 func runHooks(dir string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: acs hooks install|status|uninstall [--dir DIR]")
+		return errors.New("usage: " + synopsis("hooks"))
 	}
 	sub, rest := args[0], args[1:]
 	h, err := harness.Get("")

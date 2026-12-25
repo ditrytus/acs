@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
+import { readBinaryCommands } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import type { CliOutcome } from '../support/project.ts';
@@ -121,4 +122,54 @@ Then('acs show says the task has the three notes', async ({ world }) => {
   const notes = (await world.project.summaries(world.current)).filter((summary) => summary.includes(' noted on '));
   expect(notes).toHaveLength(3);
   for (const [index, text] of ['from a pipe', 'a - b', missingPath(world)].entries()) expect(notes[index]).toContain(text);
+});
+
+type Command = Awaited<ReturnType<typeof readBinaryCommands>>[number];
+
+const commandLists = new WeakMap<World, Command[]>();
+
+function flagsOf(world: World, name: string): string[] {
+  const command = commandLists.get(world)!.find((c) => c.name === name);
+  expect(command, `acs ${name} in the command list`).toBeDefined();
+  return command!.flags.map((flag) => flag.replace(/^-+/, ''));
+}
+
+// acceptedFlags asks a command, and each of its sub-commands, for its flags.
+async function acceptedFlags(world: World, command: string[]): Promise<string[]> {
+  // A hook takes no flag: it records its argument as the name of an event.
+  if (command[0] === 'hook') return [];
+  const { stderr } = await world.project.acsOutcome(...command, '-h');
+  const subcommands = stderr.match(/is not a known sub-command \(known: ([^)]+)\)/)?.[1];
+  if (subcommands) {
+    const flags = await Promise.all(subcommands.split(', ').map((sub) => acceptedFlags(world, [...command, sub])));
+    return flags.flat();
+  }
+  expect(stderr, `acs ${command.join(' ')} -h`).toContain(`Usage of acs ${command.join(' ')}:`);
+  return [...stderr.matchAll(/^ {2}-([\w-]+)/gm)].map((match) => match[1]!);
+}
+
+When('the human asks acs for its command list', async ({ world }) => {
+  commandLists.set(world, await readBinaryCommands());
+});
+
+Then('the line of {string} names the flag {string}', async ({ world }, command: string, flag: string) => {
+  expect(flagsOf(world, command)).toContain(flag);
+});
+
+Then(
+  'the line of {string} names the flags {string}, {string}, {string} and {string}',
+  async ({ world }, command: string, first: string, second: string, third: string, fourth: string) => {
+    expect(flagsOf(world, command)).toEqual(expect.arrayContaining([first, second, third, fourth]));
+  },
+);
+
+Then('the line of each command names every flag that the command accepts', async ({ world }) => {
+  const missing: string[] = [];
+  for (const { name } of commandLists.get(world)!) {
+    const listed = flagsOf(world, name);
+    for (const flag of await acceptedFlags(world, [name])) {
+      if (!listed.includes(flag)) missing.push(`${name} -${flag}`);
+    }
+  }
+  expect(missing).toEqual([]);
 });

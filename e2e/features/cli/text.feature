@@ -68,3 +68,15 @@ Feature: the text that a command records
     When the human runs acs up
     Then the command fails and says how many lines failed
     And the message names the command once
+
+  Scenario: the command list names the flag that forces a new session
+    When the human asks acs for its command list
+    Then the line of "spawn" names the flag "force-new"
+
+  Scenario: the command list names every flag of the wait
+    When the human asks acs for its command list
+    Then the line of "wait" names the flags "full", "settle", "every-event" and "cursor"
+
+  Scenario: every flag that a command accepts is in the command list
+    When the human asks acs for its command list
+    Then the line of each command names every flag that the command accepts
