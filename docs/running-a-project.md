@@ -67,10 +67,11 @@ a "Saved state" line that says so and what to do.
 The coordinator is the one session that must always be watching. It runs
 `acs wait` in the background: the command blocks until the log has a
 **waking** event from a different actor, prints every event since it
-last ran, then returns — so nothing in ACS polls on its own.
+last ran, then returns, so no session has to poll.
 `acs wait --poll DURATION` also runs an `acs poll` pass at that
 interval while it waits, so a trigger firing (below) ends the wait
-too. Every other session can safely end its turn the moment it has
+too. While a [relay](command-reference.md#acs-relay) runs for the board,
+the relay runs the pass and the wait runs none; its moves end the wait. Every other session can safely end its turn the moment it has
 nothing left to do: the coordinator's wait is what wakes the next one.
 
 Not every event needs the coordinator's attention. A wait sleeps
@@ -239,10 +240,14 @@ tries again. A task whose status changed after the pass started is not
 moved. The pass prints a `not moved` line for it, and the next poll runs
 the probes of its new status.
 
+[`acs relay`](command-reference.md#acs-relay), which `acs up` starts, runs
+the pass with no agent, so a task moves with no coordinator too. While no
+relay runs, the pass runs only when a wait polls or when you run `acs poll`.
+
 To see that polling works, run `acs poll --last`. It shows when the last
 pass started and ended, which command ran it, how many probes ran, and
 what the pass moved, which moves wait for room or were not made, and what failed. A last pass that ended longer ago
-than the interval of the wait means that no wait polls now. See
+than the interval of the relay, or of the wait with no relay, means that nothing polls now. See
 [`acs poll`](command-reference.md#acs-poll).
 
 The engine knows no forge. A trigger on a CI run, a file appearing, or a
@@ -472,8 +477,8 @@ commands "Needs you" already wrote out:
 5. After a restart: open cmux, then run `acs up`, or let
    [cmux run it at its start](dashboard-app.md#cmux-starts-the-dashboard).
    `acs up` brings back the
-   project's own sessions, the dashboard, and the trace exporter when an
-   endpoint is set. For each task, it brings back only the session of the
+   project's own sessions, the dashboard, the relay, and the trace exporter
+   when an endpoint is set. For each task, it brings back only the session of the
    agent type that owns the task now. A different session of the task comes
    back when the task moves to its agent type. `acs up --all` brings back
    every session that acs did not close. A session that comes back and

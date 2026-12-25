@@ -166,8 +166,10 @@ request](running-a-project.md#merging-a-pull-request)). A transition has:
 looks among the transitions from the task's current status to that
 target that have no `on:`, and uses the first one, in profile order,
 whose `restrict` admits the caller. A transition with `on:` never fires
-this way, however its `restrict` reads: only `acs poll` can do that move,
-when the trigger's probe finds it correct.
+this way, however its `restrict` reads: only a polling pass can do that
+move, when the trigger's probe finds it correct. `acs poll` runs one pass,
+`acs wait --poll` runs passes while the coordinator waits, and
+[`acs relay`](command-reference.md#acs-relay) runs them with no agent.
 
 A `check` validator's shell command, and the command of a `repo-check` validator, gets a 10-minute time limit. When the
 limit ends, `acs` stops the command and all its processes, and the check fails.

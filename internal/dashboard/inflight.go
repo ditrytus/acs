@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/reexec"
 )
 
 // restartGrace is how long a restart still waits for a write after it stopped
@@ -143,6 +144,13 @@ func (f *inFlight) reopen() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.waiting, f.closed = false, false
+}
+
+// WatchExecutable restarts the dashboard when its binary is installed again,
+// once no write from the page is in flight ([reexec.Watch]). The new process
+// binds the same port, and the page's EventSource reconnects.
+func (s *Server) WatchExecutable(ctx context.Context) {
+	reexec.Watch(ctx, "acs dashboard", s.holdRestart)
 }
 
 // holdRestart returns when the process can be replaced: when no write from the

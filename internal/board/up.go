@@ -34,6 +34,15 @@ type UpOptions struct {
 
 	// Otel describes the trace exporter to bring up, nil to leave it out.
 	Otel *UpOtel
+
+	// Relay describes the relay to bring up, nil to leave it out.
+	Relay *UpRelay
+}
+
+// An UpRelay tells [Project.Up] how to start `acs relay` for the project.
+type UpRelay struct {
+	// Command is the program that runs `relay`: the acs binary.
+	Command string
 }
 
 // OtelAgent names the trace exporter in the output of [Project.Up], and
@@ -126,7 +135,8 @@ type upMember struct {
 }
 
 // Up brings back the sessions of the project that acs did not close and that
-// are needed now, and the dashboard, in one pass. It applies the decision of
+// are needed now, the dashboard, the trace exporter and the relay, in one
+// pass. It applies the decision of
 // [decideSession] to each member, under the same spawn lock as
 // [Project.Start] and [Project.Spawn]. For each member that it does not leave
 // out:
@@ -186,6 +196,9 @@ func (p *Project) Up(ctx context.Context, a Actor, b Backend, opts UpOptions, em
 	}
 	if opts.Otel != nil {
 		add(p.upOtel(ctx, b, *opts.Otel, opts.DryRun))
+	}
+	if opts.Relay != nil {
+		add(p.upRelay(ctx, b, *opts.Relay, opts.DryRun))
 	}
 	return lines, nil
 }
@@ -455,6 +468,30 @@ func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) 
 	name := fmt.Sprintf("acs-%s-%s", p.Config.Name, DashboardAgent)
 	body := fmt.Sprintf("#!/bin/sh\nexport ACS_BOARD=%s\nexec %s %s\n", shQuote(p.Root), shQuote(d.Command), DashboardAgent)
 	return p.startProjectTab(ctx, b, DashboardAgent, name, body, 0o644)
+}
+
+// upRelay leaves the relay alone while one runs for the board, wherever it was
+// started, and otherwise starts one in its tab.
+func (p *Project) upRelay(ctx context.Context, b Backend, r UpRelay, dry bool) UpLine {
+	line := UpLine{Agent: RelayAgent}
+	_, live, err := p.LiveRelay()
+	switch {
+	case err != nil:
+		line.Outcome, line.Failed = UpFailed+err.Error(), true
+	case live:
+		line.Outcome = UpAlive
+	case dry:
+		line.Outcome = "would start"
+	default:
+		name := fmt.Sprintf("acs-%s-%s", p.Config.Name, RelayAgent)
+		body := fmt.Sprintf("#!/bin/sh\nexec %s -C %s %s\n", shQuote(r.Command), shQuote(p.Root), RelayAgent)
+		if warning, err := p.startProjectTab(ctx, b, RelayAgent, name, body, 0o644); err != nil {
+			line.Outcome, line.Failed = UpFailed+err.Error(), true
+		} else {
+			line.Outcome = withWarning(UpStarted, warning)
+		}
+	}
+	return line
 }
 
 // startProjectTab closes the window that has the title of agent, if there

@@ -14,16 +14,18 @@ import (
 	"github.com/ditrytus/acs/internal/otel"
 )
 
-// runUp implements `acs up [--dry-run] [--all] [--no-dashboard] [--no-otel]`:
+// runUp implements `acs up [--dry-run] [--all] [--no-dashboard] [--no-otel]
+// [--no-relay]`:
 // it brings back the sessions of the project that are needed now, or with
-// --all every session that acs did not close, the dashboard and the trace
-// exporter, for a human only. See [board.Project.Up].
+// --all every session that acs did not close, the dashboard, the trace
+// exporter and the relay, for a human only. See [board.Project.Up].
 func runUp(dir string, args []string) error {
 	fs := newFlags("up")
 	dry := fs.Bool("dry-run", false, "print what each session would get, and change nothing")
 	all := fs.Bool("all", false, "bring back also the sessions of roles that do not own their task now")
 	noDashboard := fs.Bool("no-dashboard", false, "leave the dashboard out")
 	noOtel := fs.Bool("no-otel", false, "leave the trace exporter out")
+	noRelay := fs.Bool("no-relay", false, "leave the relay out")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
@@ -55,6 +57,14 @@ func runUp(dir string, args []string) error {
 			return err
 		}
 		opts.Otel = &board.UpOtel{Command: bin, Configured: otel.Configured(os.Getenv, p.Config), Env: otelEnv()}
+	}
+
+	if !*noRelay {
+		bin, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		opts.Relay = &board.UpRelay{Command: bin}
 	}
 
 	lines, err := p.Up(context.Background(), a, backend, opts, func(l board.UpLine) { fmt.Println(l) })
