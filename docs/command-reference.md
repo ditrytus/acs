@@ -666,7 +666,9 @@ Moves a task to `STATUS`, by resolving the one transition, among those
 from its current status with no `on:`, whose `restrict` admits the
 caller. `--note` records a note with the move. `--force`, human only,
 skips the conditions and the checks of the move, and each
-[hold](profile-reference.md#holds) of an open item. The actions of the
+[hold](profile-reference.md#holds) of an open item. A move into a status of
+the category `done`, forced or not, withdraws each open
+[item](concepts.md#items) of the task. The actions of the
 transition run, and an action that fails refuses the move. See
 [Transitions](concepts.md#transitions).
 

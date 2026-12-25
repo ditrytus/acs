@@ -274,7 +274,8 @@ return from an [interrupt](concepts.md#interrupts) are not transitions, and no
 item holds them.
 
 A move into a status of the category `done` closes each open item of the task,
-of each type, with the outcome `withdraw`.
+of each type, with the outcome `withdraw`. A type need not declare that
+outcome: its item then shows as withdrawn.
 
 `acs assume`, `ack`, `reject` and `withdraw` open and close items of the type
 that [`legacy:`](#legacy) names for `assumption`, else of the type
