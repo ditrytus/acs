@@ -80,7 +80,7 @@ func TestTheRestrictOfAnItemType(t *testing.T) {
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	p.Profile.Items["remark"] = remarkType(profile.ActorOwner)
 	open := func(a Actor, session string, args map[string]string) (int, error) {
-		return p.OpenItem(a, session, task.ID, "remark", args)
+		return p.OpenItem(a, session, task.ID, "remark", args, false)
 	}
 	text := map[string]string{"text": "x"}
 	for name, args := range map[string]map[string]string{"an unknown argument": {"text": "x", "size": "1"}, "no required argument": {}} {

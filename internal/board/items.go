@@ -1,7 +1,6 @@
 package board
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -18,6 +17,9 @@ import (
 type ItemOpened struct {
 	Type string            `json:"type"`
 	Args map[string]string `json:"args,omitempty"`
+	// Hold is the choice of the opener, for a type that lets the opener
+	// choose whether the item holds.
+	Hold bool `json:"hold,omitempty"`
 }
 
 // ItemClosed is the data of an item.closed event: the outcome closed the item
@@ -43,6 +45,9 @@ type Item struct {
 	Type  string
 	Actor string
 	Args  map[string]string
+	// Status is the status of the task at the time the item was opened.
+	Status string
+	Hold   bool
 	// Outcome is empty while the item is open. ClosedBy is the actor who closed
 	// it, and Note is what that actor added.
 	Outcome  string
@@ -99,7 +104,7 @@ func (s *State) applyItem(e eventlog.Event) error {
 		if err := e.DecodeData(&d); err != nil {
 			return err
 		}
-		t.Items = append(t.Items, &Item{Seq: e.Seq(), Type: d.Type, Actor: e.Actor, Args: maps.Clone(d.Args)})
+		t.Items = append(t.Items, &Item{Seq: e.Seq(), Type: d.Type, Actor: e.Actor, Args: maps.Clone(d.Args), Status: t.Status, Hold: d.Hold})
 	case TypeItemClosed:
 		var d ItemClosed
 		if err := e.DecodeData(&d); err != nil {
@@ -119,7 +124,12 @@ func (p *Project) ItemState(i *Item) string {
 		return itemOpen
 	}
 	if typ := p.Profile.Items[i.Type]; typ != nil {
-		return cmp.Or(typ.Outcomes[i.Outcome].Done, i.Outcome)
+		if done := typ.Outcomes[i.Outcome].Done; done != "" {
+			return done
+		}
+	}
+	if i.Outcome == profile.ItemOutcomeWithdraw {
+		return "withdrawn"
 	}
 	return i.Outcome
 }
@@ -198,8 +208,10 @@ func whoMay(restrict profile.Actors, t *Task, item *Item) string {
 
 // OpenItem opens an item of the type typ on the task id with args, and returns
 // its id. The actor a, from a session on the task session (empty for a project
-// session or a human), must be one that the type lets open an item.
-func (p *Project) OpenItem(a Actor, session, id, typ string, args map[string]string) (int, error) {
+// session or a human), must be one that the type lets open an item. hold is the
+// choice of the opener that the item holds, which only a type with the key hold
+// takes.
+func (p *Project) OpenItem(a Actor, session, id, typ string, args map[string]string, hold bool) (int, error) {
 	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
@@ -216,7 +228,10 @@ func (p *Project) OpenItem(a Actor, session, id, typ string, args map[string]str
 		if err := checkItemArgs(typ, it, args); err != nil {
 			return nil, err
 		}
-		e, err := p.event(a, TypeItemOpened, t.ID, ItemOpened{Type: typ, Args: args})
+		if hold && it.Open.Hold != profile.ItemHoldOpener {
+			return nil, fmt.Errorf("the type %q does not let the opener choose the hold", typ)
+		}
+		e, err := p.event(a, TypeItemOpened, t.ID, ItemOpened{Type: typ, Args: args, Hold: hold})
 		return []eventlog.Event{e}, err
 	})
 	if err != nil {

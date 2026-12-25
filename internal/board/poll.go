@@ -58,7 +58,8 @@ type PollResult struct {
 	// failure writes nothing, and a later pass tries again.
 	//
 	// A move is not in the list when limits are its only refusal and one of
-	// them is a named limit. It waits for room, and is in Pass.Held.
+	// them is a named limit. It waits for room, and is in Pass.Held. So is a
+	// move that an open item holds and no validator refuses.
 	Errors []error
 
 	// Pass is the record of the pass.
@@ -187,11 +188,15 @@ func (p *Project) poll(by string, waitRead stateReader) (PollResult, error) {
 			job, tr, evidence := jobs[next], final[next].transition, final[next].evidence
 			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq, read: waitRead})
 			var waits waitError
+			var items holdError
 			switch {
 			case errors.Is(merr, ErrInterrupted):
 				// The record has no such move: the pass did not end.
 			case errors.Is(merr, errTaskMoved):
 				pass.Dropped = append(pass.Dropped, PollDropped{ID: job.id, From: job.status, To: tr.To, On: tr.On})
+			case errors.As(merr, &items):
+				reason := strings.ReplaceAll(items.Error(), "\n", "; ")
+				pass.Held = append(pass.Held, PollHeld{ID: job.id, From: job.status, To: tr.To, On: tr.On, Reason: reason, ByItem: true})
 			case errors.As(merr, &waits):
 				reason := strings.ReplaceAll(waits.Error(), "\n", "; ")
 				pass.Held = append(pass.Held, PollHeld{ID: job.id, From: job.status, To: tr.To, On: tr.On, Reason: reason})

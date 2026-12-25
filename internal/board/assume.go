@@ -82,7 +82,7 @@ func (p *Project) AssumeTask(a Actor, session, id, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return errors.New("the assumption is empty")
 	}
-	_, err := p.OpenItem(a, session, id, p.assumptionTypeName(), map[string]string{itemTextArg: text})
+	_, err := p.OpenItem(a, session, id, p.assumptionTypeName(), map[string]string{itemTextArg: text}, false)
 	return err
 }
 

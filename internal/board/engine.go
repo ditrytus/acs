@@ -518,6 +518,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		returns = p.planReturns(s, t.ID)
 	}
 	sinceSeq := t.SinceSeq
+	var heldLate error
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(m.ID)
 		if err != nil {
@@ -558,6 +559,11 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if failed != nil || actionFailed != nil {
 			return added, nil
 		}
+		// An item can open while a check or an action runs.
+		if errs := p.held(t, tr); !m.Force && len(errs) > 0 {
+			heldLate = holdError{waitError{errs}}
+			return added, nil
+		}
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
 			From: t.Status, To: m.To, Transition: tr.Name, Note: m.Note, Override: override, Forced: m.Force,
 			On: m.On, Evidence: m.Evidence,
@@ -566,6 +572,13 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			return nil, err
 		}
 		added = append(added, e)
+		if w.Statuses[m.To].Category == profile.CategoryDone {
+			closed, err := p.withdrawals(t, m.To)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, closed...)
+		}
 		if len(returns) > 0 {
 			events, err := p.appendReturns(s, returns)
 			if err != nil {
@@ -611,6 +624,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	}
 	if actionErr != nil {
 		return nil, actionErr
+	}
+	if heldLate != nil {
+		return nil, heldLate
 	}
 	if p.leavesLimit(t.Workflow, t.Status, m.To) {
 		p.runDeferredReturns(read)
@@ -1600,6 +1616,9 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 		if tr.On != "" {
 			// A poll makes the move as system, so the limits apply whoever asks.
 			blocked := []string{triggerOnlyReason(tr)}
+			for _, err := range p.held(t, tr) {
+				blocked = append(blocked, err.Error())
+			}
 			for _, err := range refusals(s, p.full(s, t, tr.To)) {
 				blocked = append(blocked, err.Error())
 			}
@@ -1693,7 +1712,8 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 	return false, fmt.Errorf("only %s can do %s (move to %s); you are %s", strings.Join(tr.Restrict, " or "), tr.Name, tr.To, a.Name)
 }
 
-// checkTransition does a check of each validator of tr, and refuses each
+// checkTransition refuses a move that an open item holds, does a check of each
+// validator of tr, and refuses each
 // action of tr that [Project.actionKnown] does not know: a built-in name
 // [builtActions] does not implement (pr.create, pr.merge), never a
 // profile-declared script action. It refuses the other features that the
@@ -1701,7 +1721,8 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 // work-in-progress limits for a human actor: a limit applies to the
 // coordinator, the system and the agent types, never to a human. The refusal
 // is a [waitError] when limits are its only cause and one of them is a named
-// limit.
+// limit, and a [holdError] when items are a cause and only limits are beside
+// them.
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
 	for _, v := range tr.Validate {
@@ -1747,6 +1768,12 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 	}
 	if to.Interrupt != "" {
 		errs = append(errs, fmt.Errorf("status %s is an interrupt, and interrupts are %w", tr.To, ErrNotImplemented))
+	}
+	if items := p.held(t, tr); len(items) > 0 {
+		if len(errs) == 0 {
+			return holdError{waitError{append(items, refusals(s, full)...)}}
+		}
+		errs = append(errs, items...)
 	}
 	if len(errs) == 0 && slices.ContainsFunc(full, func(l workLimit) bool { return !l.agent }) {
 		return waitError{refusals(s, full)}
