@@ -275,9 +275,11 @@ it on the moves that drop, park or block a task. `acs ask`, `acs answer` and the
 return from an [interrupt](concepts.md#interrupts) are not transitions, and no
 item holds them.
 
-A move into a status of the category `done` closes each open item of the task,
-of each type, with the outcome `withdraw`. A type need not declare that
-outcome: its item then shows as withdrawn.
+A move into a status of the category `done` closes, with the outcome
+`withdraw`, each open item that holds the task: its type has `holds`, and with
+`open: {hold: opener}` it was opened with the hold. A type need not declare that
+outcome: its item then shows as withdrawn. Each other open item stays open on
+the finished task, and its outcomes work as before.
 
 `acs item help` prints `when` and `roles`; nothing else reads them yet.
 

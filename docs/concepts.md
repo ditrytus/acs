@@ -299,7 +299,8 @@ holds two events, `item.opened` and `item.closed`, and the ID of an item is
 the sequence number of the event that opened it. An item of a type with
 [`holds`](profile-reference.md#holds) refuses moves of its task while it is
 open: see [Transitions](#transitions). A move into a `done` status closes each
-open item of the task as withdrawn. `acs item` opens, closes and lists
+open item that [holds](profile-reference.md#holds) the task as withdrawn; each
+other item stays open. `acs item` opens, closes and lists
 items; see the [command reference](command-reference.md#acs-item). The engine names
 one type itself, `assumption`, for the old assumption events of a log. The root
 profile gives that type the commands `assume`, `ack`, `reject` and `withdraw`.
@@ -321,10 +322,10 @@ it.
 `acs ack ID [SEQ...]` records that a human reviewed an assumption; with
 no `SEQ`, it acknowledges every open one on the task. The board lists
 every open assumption, across every task, in its "Needs you" section,
-with the `acs ack` command that clears it. A move into a `done` status
-withdraws each open assumption of the task, so acknowledge or reject before
-that move. An assumption recorded on a task that is already `done` stays
-open.
+with the `acs ack` command that clears it. An assumption holds nothing, so it
+stays open when its task reaches a `done` status, and you can acknowledge or
+reject it after that. An assumption recorded on a task that is already `done`
+is open too.
 
 A human can also say no. `acs reject ID SEQ NOTE` rejects the open
 assumption `SEQ` and keeps `NOTE`, which is required, as the reason. The
