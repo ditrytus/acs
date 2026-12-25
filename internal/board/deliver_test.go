@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -258,14 +260,28 @@ func TestADeliveryDecidesAfterItHasTheLockOfTheSession(t *testing.T) {
 	f := newDeliveryFixture(t)
 	f.session(t, "developer", f.task, "workspace:1", 999)
 	f.sessions["workspace:9"] = [2]string{"developer", f.task}
+	// Two goroutines write events below, so the clock is one that both can
+	// read, and nothing else of the fixture changes while they run.
+	var minutes atomic.Int64
+	f.p.Log.Now = func() time.Time { return time.Date(2026, 1, 1, 10, int(minutes.Add(1)), 0, 0, time.UTC) }
+	comeBack := func() error {
+		_, err := f.p.transact(func(*State) ([]eventlog.Event, error) {
+			spawned, err := f.p.event(coordinator, TypeSessionSpawned, f.task, SessionSpawned{Agent: "developer", Name: "acs-test-back", Backend: "fake", Ref: "workspace:9"})
+			if err != nil {
+				return nil, err
+			}
+			started, err := f.p.event(developer, TypeSessionStarted, f.task, SessionStarted{SessionID: "s-developerworkspace:9", PID: 4242, PIDStarted: time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)})
+			return []eventlog.Event{spawned, started}, err
+		})
+		return err
+	}
 	held := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
 		done <- withSpawnLock(f.p.Root, f.task, "developer", func() error {
 			close(held)
 			time.Sleep(200 * time.Millisecond)
-			f.session(t, "developer", f.task, "workspace:9", 4242)
-			return nil
+			return comeBack()
 		})
 	}()
 	<-held
