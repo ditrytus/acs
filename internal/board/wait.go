@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"time"
 
@@ -48,7 +49,9 @@ type WaitOptions struct {
 
 	// Errors receives each distinct error that a TriggerPoll run returns,
 	// and each distinct failure to read a changed profile, once, as a line
-	// of text. Nil discards them.
+	// of text. While a relay runs, it receives each error of the relay's
+	// pass in the same way, and again when the error comes back after a pass
+	// without it. Nil discards them.
 	Errors io.Writer
 
 	// Settle is how long Wait keeps collecting events after the first
@@ -120,7 +123,9 @@ type WaitResult struct {
 //
 // With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
 // at that interval while it waits, except while a relay runs for the board
-// ([Project.LiveRelay]): the relay runs the pass then. The first pass runs after
+// ([Project.LiveRelay]): the relay runs the pass then, and Wait reads the record
+// of the last pass ([Project.LastPoll]) and writes the errors of the relay to
+// [WaitOptions.Errors]. The first pass runs after
 // the first read of the log. Each pass takes its states from the wait's [Follower], so a pass that
 // writes nothing decodes only the events that the log gained since the wait's
 // last read. A write of a pass starts from the saved state under the log's lock,
@@ -179,6 +184,9 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	}
 	var nextTriggerPoll time.Time
 	seenErrors := map[string]bool{}
+	relayLive := false
+	// passErrors holds the errors in seenErrors that a pass met.
+	passErrors := map[string]bool{}
 	if opts.TriggerPoll > 0 {
 		nextTriggerPoll = time.Now()
 	}
@@ -257,21 +265,28 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			follower = moved
 		}
-		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) && p.relayPasses(opts.Errors, seenErrors) {
-			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
-		}
 		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) {
+			if relayLive = p.relayPasses(opts.Errors, seenErrors); relayLive {
+				nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+			}
+		}
+		if relayLive {
+			passErrors = p.reportRelayErrors(opts.Errors, seenErrors, passErrors)
+		}
+		if opts.TriggerPoll > 0 && !passed && !relayLive && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll", read)
 			if errors.Is(err, ErrInterrupted) {
 				return WaitResult{}, err
 			}
 			if err != nil {
 				reportOnce(opts.Errors, seenErrors, err.Error())
+				passErrors[err.Error()] = true
 			} else {
 				lastPass = &res.Pass
 			}
 			for _, e := range res.Errors {
 				reportOnce(opts.Errors, seenErrors, e.Error())
+				passErrors[e.Error()] = true
 			}
 			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
 			// Read what the pass wrote before the turn goes on.
@@ -387,6 +402,37 @@ func (p *Project) relayPasses(w io.Writer, seen map[string]bool) bool {
 		reportOnce(w, seen, "could not read the record of the relay: "+err.Error())
 	}
 	return live
+}
+
+// reportRelayErrors writes to w each error of the relay's last pass that seen
+// does not have. met holds the errors in seen that a pass met, of this wait or
+// of the relay, and the result replaces it. When a complete pass of the relay
+// no longer has an error of met, the error is removed from seen, so that it is
+// written again when it comes back.
+func (p *Project) reportRelayErrors(w io.Writer, seen, met map[string]bool) map[string]bool {
+	pass, ok, err := p.readPollRecord()
+	if err != nil {
+		reportOnce(w, seen, "could not read the record of the last pass: "+err.Error())
+	}
+	if !ok || pass.By != passByRelay {
+		return met
+	}
+	now := map[string]bool{}
+	for _, msg := range pass.Errors {
+		reportOnce(w, seen, msg)
+		now[msg] = true
+	}
+	// A pass with no end has not met each of its errors yet.
+	if pass.Ended.IsZero() {
+		maps.Copy(now, met)
+		return now
+	}
+	for msg := range met {
+		if !now[msg] {
+			delete(seen, msg)
+		}
+	}
+	return now
 }
 
 // reportOnce writes msg to w, followed by a newline, unless seen already
