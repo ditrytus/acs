@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -210,10 +211,38 @@ func TestActionFailureRefusesTheMoveAndRecordsTheError(t *testing.T) {
 	}
 }
 
+// heldActionProject returns a project whose actions wait until release is
+// called. started returns when an action runs. An action that is not released
+// within [hangLimit] fails the test.
+func heldActionProject(t *testing.T) (p *Project, started, release func()) {
+	t.Helper()
+	p, _ = actionProject(t)
+	runs, released := make(chan struct{}), make(chan struct{})
+	ran := sync.OnceFunc(func() { close(runs) })
+	release = sync.OnceFunc(func() { close(released) })
+	p.onAction = func() {
+		ran()
+		select {
+		case <-released:
+		case <-time.After(hangLimit):
+			t.Error("the action was not released: the test's step waited for the action")
+			release()
+		}
+	}
+	started = func() {
+		t.Helper()
+		select {
+		case <-runs:
+		case <-time.After(hangLimit):
+			t.Fatal("no action ran")
+		}
+	}
+	return p, started, release
+}
+
 func TestActionsDoNotHoldTheLogLockWhileTheyRun(t *testing.T) {
 	t.Parallel()
-	p, _ := actionProject(t)
-	p.actionDelay = 300 * time.Millisecond
+	p, started, release := heldActionProject(t)
 	task := mustCreate(t, p, "work")
 
 	moveDone := make(chan error, 1)
@@ -221,18 +250,12 @@ func TestActionsDoNotHoldTheLogLockWhileTheyRun(t *testing.T) {
 		_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
 		moveDone <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	started()
 
-	noteDone := make(chan error, 1)
-	go func() { noteDone <- p.NoteTask(coordinator, task.ID, "still free") }()
-	select {
-	case err := <-noteDone:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(1 * time.Second):
-		t.Fatal("NoteTask blocked while an action ran; the log lock must be free")
+	if err := p.NoteTask(coordinator, task.ID, "still free"); err != nil {
+		t.Fatal(err)
 	}
+	release()
 	if err := <-moveDone; err != nil {
 		t.Fatal(err)
 	}
@@ -240,8 +263,7 @@ func TestActionsDoNotHoldTheLogLockWhileTheyRun(t *testing.T) {
 
 func TestActionsRefuseIfTheStatusChangesWhileTheyRun(t *testing.T) {
 	t.Parallel()
-	p, _ := actionProject(t)
-	p.actionDelay = 300 * time.Millisecond
+	p, started, release := heldActionProject(t)
 	task := mustCreate(t, p, "work")
 
 	moveErr := make(chan error, 1)
@@ -249,8 +271,9 @@ func TestActionsRefuseIfTheStatusChangesWhileTheyRun(t *testing.T) {
 		_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
 		moveErr <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	started()
 	mustMove(t, p, coordinator, task.ID, "elsewhere")
+	release()
 
 	if err := <-moveErr; err == nil || !strings.Contains(err.Error(), "while a check or an action ran") {
 		t.Errorf("err = %v, want a refusal because the status changed while the action ran", err)

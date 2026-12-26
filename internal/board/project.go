@@ -290,11 +290,9 @@ type Project struct {
 	// limit.
 	checkTimeout time.Duration
 
-	// actionDelay, when set, is a pause that runAction takes before it does
-	// an action's own work. Zero (the default) adds no delay; a test sets it
-	// to widen the window in which it can observe that the log lock is free
-	// while an action runs.
-	actionDelay time.Duration
+	// onAction, when set, is called by runAction before it does an action's
+	// own work, for a test that holds an action.
+	onAction func()
 
 	// onFold, when set, is called at each [Project.fold], for a test.
 	onFold func()
