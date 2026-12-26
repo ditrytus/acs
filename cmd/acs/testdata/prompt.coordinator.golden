@@ -189,7 +189,7 @@ acs assume ID TEXT
 acs ask ID TEXT
   TEXT: The facts in one or two lines, the options numbered, your recommendation.
   Only another actor can give what you need, and no default is safe. Ask, then end your turn.
-  Close: acs answer ID SEQ NOTE
+  Close: acs answer ID [--question N] TEXT
     Answer only what the board or the knowledge base says. Leave a decision to the human.
   Close: acs withdraw ID SEQ NOTE
     The question no longer applies.

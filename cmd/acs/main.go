@@ -33,6 +33,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/board"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the default harness
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 type command struct {
@@ -60,7 +61,7 @@ func init() {
 		{"otel", "[--once] [--replay] [--logs]", "Export every task as an OpenTelemetry trace, derived from the log, to an OTLP/HTTP endpoint", runOtel},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"ask", "ID [--blocked-by OTHER-ID] [--file F] [TEXT]", "Ask a question on a task, or wait for another task", runAsk},
-		{"answer", "ID [--question N] [--file F] TEXT", "Answer the question of a task, or return the task from its wait", runAnswer},
+		{"answer", profile.AnswerUsage(true), "Answer the question of a task, or return the task from its wait", runAnswer},
 		{"note", "ID [--file F] TEXT", "Record a progress note on a task", runNote},
 		{"item", "open ID TYPE [--arg NAME=VALUE] [--hold] [--file F] [TEXT] | close ID ITEM OUTCOME [--file F] [NOTE] | list [ID] | help [TYPE]", "Open, close and list the items of tasks, and show the types of items of the profile", runItem},
 		{"link", "ID KIND URL", "Record an outside reference of a task, for example its pull request", runLink},

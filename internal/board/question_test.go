@@ -150,3 +150,29 @@ func TestAnAnswerPastAFullLimitPointsTheDeveloper(t *testing.T) {
 		}
 	}
 }
+
+// The question that an answer with no number read can close, and another open,
+// before its write.
+func TestAnAnswerNeverLandsOnAQuestionThatItDidNotRead(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	id := mustCreate(t, p, "work").ID
+	mustMove(t, p, coordinator, id, "in-progress")
+	mustAsk(t, p, developer, id, "which colour?")
+	// The first fold is the read of the answer.
+	p.onFold = func() {
+		p.onFold = nil
+		if _, err := p.AnswerTask(human, Answer{ID: id, Text: "green"}); err != nil {
+			t.Error(err)
+		}
+		mustAsk(t, p, developer, id, "delete the data?")
+	}
+
+	if _, err := p.AnswerTask(coordinator, Answer{ID: id, Text: "blue"}); !errors.Is(err, ErrQuestionClosed) {
+		t.Errorf("err = %v, want ErrQuestionClosed", err)
+	}
+	open := p.Questions(stateTask(t, p, id))
+	if len(open) != 1 || open[0].Text() != "delete the data?" {
+		t.Errorf("open questions = %+v, want the one that the answer did not read", open)
+	}
+}

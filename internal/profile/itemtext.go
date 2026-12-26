@@ -66,6 +66,15 @@ func (t *ItemType) CloseUsage(outcome string, withFile bool) string {
 	return "ID [SEQ...] | ID SEQ " + file + "NOTE"
 }
 
+// AnswerUsage is the arguments of `acs answer`, the command of the engine that
+// closes a question. withFile adds the flag that reads the text from a file.
+func AnswerUsage(withFile bool) string {
+	if withFile {
+		return "ID [--question N] [--file F] TEXT"
+	}
+	return "ID [--question N] TEXT"
+}
+
 // openLine is the usage line that opens an item of the type name.
 func (t *ItemType) openLine(name string) string {
 	if t.Open.Command != "" {
@@ -78,6 +87,9 @@ func (t *ItemType) openLine(name string) string {
 // closeLine is the usage line that closes an item of the type with outcome.
 func (t *ItemType) closeLine(outcome string) string {
 	o := t.Outcomes[outcome]
+	if o.Command == CommandAnswer && t.Open.Command == CommandAsk {
+		return "acs " + o.Command + " " + AnswerUsage(false)
+	}
 	if o.Command != "" {
 		return "acs " + o.Command + " " + t.CloseUsage(outcome, false)
 	}

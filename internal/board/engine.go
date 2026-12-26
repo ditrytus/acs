@@ -1413,12 +1413,14 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	case seq == 0:
 		return p.returnTask(a, t, ans.Text)
 	}
+	// The answer is for the question that was read, also when ans names none.
+	ans.Question = seq
 	return p.answerQuestion(a, ans)
 }
 
 func notWaiting(t *Task) error { return fmt.Errorf("%s is not waiting for an answer", t.ID) }
 
-// answerQuestion closes the question that ans answers. It picks the question
+// answerQuestion closes the question that ans names. It picks the question
 // again under the lock of the log, so that one which closed in the meantime is
 // refused with [ErrQuestionClosed].
 func (p *Project) answerQuestion(a Actor, ans Answer) (*Task, error) {
