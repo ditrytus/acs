@@ -251,7 +251,11 @@ func (t *taskTrace) apply(e eventlog.Event) {
 	case board.TypeItemClosed:
 		var d board.ItemClosed
 		_ = e.DecodeData(&d)
-		t.stayEvent(e, attribute.Int("acs.item", d.Item), attribute.String("acs.item.outcome", d.Outcome), attribute.String("acs.note", d.Note))
+		attrs := []attribute.KeyValue{attribute.Int("acs.item", d.Item), attribute.String("acs.item.outcome", d.Outcome), attribute.String("acs.note", d.Note)}
+		if d.Choice != "" {
+			attrs = append(attrs, attribute.String("acs.item.choice", d.Choice))
+		}
+		t.stayEvent(e, attrs...)
 	case board.TypeTaskAssumed:
 		var a board.TaskAssumed
 		_ = e.DecodeData(&a)

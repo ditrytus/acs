@@ -40,3 +40,16 @@ func TestItemHelpPrintsWhatATypeHolds(t *testing.T) {
 		}
 	}
 }
+
+func TestItemHelpAsksForAnOptionOfTheOpener(t *testing.T) {
+	var b strings.Builder
+	writeItemHelp(&b, &profile.Profile{Items: map[string]*profile.ItemType{"pick": {
+		Args:     map[string]profile.ItemArg{"colors": {Kind: profile.ItemArgOptions, Required: true}},
+		Open:     profile.ItemOpen{Restrict: profile.Actors{profile.ActorAny}},
+		Response: profile.ItemResponseChoice,
+		Outcomes: map[string]profile.ItemOutcome{"picked": {Restrict: profile.Actors{profile.ActorHuman}}},
+	}}}, "pick")
+	if want := "Close: acs item close ID ITEM OPTION [NOTE]"; !strings.Contains(b.String(), want) {
+		t.Errorf("help = %q, want %q", b.String(), want)
+	}
+}

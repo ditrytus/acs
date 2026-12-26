@@ -3,6 +3,7 @@ package board
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/profile"
@@ -118,14 +119,18 @@ type ItemView struct {
 	// Verb is the word for what Actor did.
 	Verb string `json:"verb"`
 	Text string `json:"text"`
-	// Response is the response of the type, "none" or "text".
+	// Response is the response of the type, "none", "text" or "choice".
 	Response string       `json:"response"`
 	Outcomes []ItemChoice `json:"outcomes"`
 }
 
-// An ItemChoice is one outcome that the card of an item offers to the human.
+// An ItemChoice is one outcome, or one option of the opener, that the card of
+// an item offers to the human.
 type ItemChoice struct {
-	Name         string `json:"name"`
+	// Name is what closes the item.
+	Name string `json:"name"`
+	// Label is the text of the button of a choice.
+	Label        string `json:"label,omitempty"`
 	NoteRequired bool   `json:"note_required,omitempty"`
 	// Busy is what a button says while the close runs, empty for the usual
 	// word.
@@ -214,7 +219,14 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 			Verb: c.verb(), Text: c.Text(), Response: cmp.Or(c.Type.Response, profile.ItemResponseNone),
 		}
 		for _, o := range c.Outcomes {
-			iv.Outcomes = append(iv.Outcomes, ItemChoice{Name: o, NoteRequired: c.Type.Outcomes[o].NoteRequired(), Busy: c.words.busy[o]})
+			choice := ItemChoice{Name: o, NoteRequired: c.outcome(o).NoteRequired(), Busy: c.words.busy[o]}
+			if c.Type.Response == profile.ItemResponseChoice {
+				choice.Label = o
+				if _, outcome := c.Type.Outcomes[o]; outcome {
+					choice.Label = strings.ReplaceAll(o, "-", " ")
+				}
+			}
+			iv.Outcomes = append(iv.Outcomes, choice)
 		}
 		v.Items = append(v.Items, iv)
 	}

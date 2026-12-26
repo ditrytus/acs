@@ -209,9 +209,9 @@ items:
 | Field | Type | Meaning |
 |---|---|---|
 | `description` | string | What an item of the type means for its task. `acs item help` prints it. |
-| `args` | map of name to argument | What the opener gives. An argument has `kind` (`text` is the only kind), `required` and `help`. |
+| `args` | map of name to argument | What the opener gives. An argument has `kind` (`text`, or `options` for [the options of a choice](#a-choice)), `required` and `help`. |
 | `open` | map | Who opens an item: `restrict` (required), `command` (see [Commands](#commands-of-a-profile)), and `when` and `roles`, which say when to open one. `roles` maps an agent type to a sentence for it, for example `roles: {developer: "Open one for a port."}`. |
-| `response` | `none` or `text` | Whether a close gives an answer as text. Default: `none`. Each card has a box for a note. With `text`, the box asks for the answer, and every button of the card sends it, so no button is an objection. |
+| `response` | `none`, `text` or `choice` | How a close answers. Default: `none`. Each card has a box for a note. With `text`, the box asks for the answer, and every button of the card sends it, so no button is an objection. With `choice`, see [A choice](#a-choice). |
 | `outcomes` | map of name to outcome, at least one | The ways an item closes, see below. |
 | `show` | map | `card: true` draws a card in "Needs you" while the item is open and the human can close it. |
 | `holds` | list of holds | The moves of the task that an open item refuses, see [Holds](#holds). Default: none. |
@@ -243,6 +243,44 @@ An item keeps the type and the arguments that it was opened with. The outcomes
 of its type, and how it is drawn, are read from the profile each time, so a
 changed type applies to the
 open items at once.
+
+### A choice
+
+With `response: choice`, the card has one button for each option, and no main
+button: no key press chooses for the human. Each button takes the text of the
+box as its note, which is optional unless the outcome has `note: required`.
+
+The options are the outcomes that the card offers. A button shows the name of
+the outcome with spaces for its hyphens: `not-at-all` reads "not at all".
+
+A type can let the opener give the options, with one argument of the kind
+`options`: the options, with a comma between them.
+
+```yaml
+items:
+  pick:
+    description: A choice that the opener offers.
+    args:
+      text: {kind: text, required: true, help: "What to choose."}
+      colors: {kind: options, required: true, help: "The colors, with a comma between them."}
+    open: {restrict: any}
+    response: choice
+    show: {card: true}
+    outcomes:
+      picked: {restrict: human}
+      withdraw: {restrict: [opener, human], note: required}
+```
+
+`acs item open ID pick --arg colors=red,blue "Which color?"` opens one, and
+`acs item close ID ITEM red` closes it. The card has the buttons "red" and
+"blue". The close records the outcome `picked` with the option `red`, and the
+item reads `red` everywhere that it would name the outcome. So the type needs
+exactly one outcome that the human can choose and that is not for the opener:
+it gives the option its `restrict`, `note` and `route`, and it has no
+`command`. A type has at most one argument of the kind `options`, it is
+required, and `response` is `choice`. An option is one line with no control character, is not empty, is not given
+twice, is not the name of an outcome of the type, and is not a word that an item
+reads as its state: `open`, or the word of an outcome.
 
 ### Holds
 
@@ -319,11 +357,19 @@ items:
 `acs --help` lists these commands under "Commands of the profile", and
 [Commands of the profile](command-reference.md#commands-of-the-profile) says what
 each takes.
-A command works on items of its own type only. A profile that removes the type
+More than one type can name the same command on an outcome, such as
+`withdraw`. `acs withdraw ID ITEM NOTE` then closes the item `ITEM`, of
+whichever of these types it is, with the outcome that its type gives the
+command. A command that opens an item is the command of one type only.
+
+The types that share a command take one form of it: all need a note, or all
+have `response: text`, or none does either. A command works on items of the
+types that name it. A profile that removes the type
 (`items: {assumption: null}`) removes its commands.
 
 `acs check`, and every command that loads the profile, refuses a `command` that
-is the name of a command of acs, and a name that the profile gives twice. So a
+is the name of a command of acs, and a name that the profile gives twice:
+twice on one type, or once for an open and once more for any other command. So a
 later version of acs with a new command can refuse a profile that loaded before.
 `flag`, on `open` or on an outcome, is kept for a flag of `acs create` and
 `acs edit`. acs does not do it yet: a profile that names one is refused as not

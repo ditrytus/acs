@@ -426,7 +426,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		if err := e.DecodeData(&d); err != nil {
 			break
 		}
-		line := fmt.Sprintf("%s closed item #%d on **%s** with %s", head, d.Item, e.Subject, d.Outcome)
+		line := fmt.Sprintf("%s closed item #%d on **%s** with %s", head, d.Item, e.Subject, cmp.Or(d.Choice, d.Outcome))
 		if d.Note != "" {
 			line += ": " + cut(cell(d.Note))
 		}

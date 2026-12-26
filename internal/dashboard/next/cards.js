@@ -124,11 +124,27 @@ function Question({ card, task, box, off, busy }) {
 
 const title = (name) => name.charAt(0).toUpperCase() + name.slice(1);
 
+// Choice is the card of an item with a choice: a box, and a button for each
+// option. Each button takes the note of the box. No button is the main one, so
+// that no key press chooses for the human.
+function Choice({ card, task, box, off, busy }) {
+  const choose = (o) => () => off || send(card, task, "close", box.current.value, { ...o, takesNote: true, missing: "close" });
+  return html`<${Heading} card=${card} verb=${card.verb} />
+    <${Box} card=${card} box=${box} short placeholder="A note, if you want one" busy=${busy} onSend=${() => {}} />
+    <div class="pf">
+      <${Hint} card=${card}>The note goes with the button you press<//>
+      ${card.outcomes.map(
+        (o) => html`<${SendButton} key=${o.name} class="mini" busy=${sendingOf(card.key)?.move === o.name} action="close" word=${o.busy} disabled=${off} onClick=${choose(o)}>${o.label}<//>`,
+      )}
+    </div>`;
+}
+
 // Item is the card of an item: a box, and a button for each outcome that the
 // human can choose. When one outcome needs a note and others do not, it is the
 // objection to the item. A card whose item takes an answer has no objection:
 // each outcome sends the text of the box.
 function Item({ card, task, box, off, busy }) {
+  if (card.response === "choice") return Choice({ card, task, box, off, busy });
   const free = card.outcomes.filter((o) => !o.note_required);
   const noted = card.outcomes.filter((o) => o.note_required);
   const answers = card.response === "text";

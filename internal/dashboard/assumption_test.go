@@ -10,5 +10,6 @@ func assumeTask(p *board.Project, a board.Actor, session, id, text string) error
 
 // rejectAssumption closes assumptions, as a command of the root profile does.
 func rejectAssumption(p *board.Project, a board.Actor, id string, seq int, note string) error {
-	return p.CloseItems(a, "", id, "assumption", []int{seq}, "reject", note)
+	_, err := p.CloseItems(a, "", id, map[string]string{"assumption": "reject"}, []int{seq}, note)
+	return err
 }

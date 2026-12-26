@@ -861,6 +861,12 @@ that puts the right activity file in front of the session. Write each
 file to stand on its own, for the one status or the one role it covers,
 rather than assume that an earlier file's content still applies.
 
+Found work, work that a role saw and that its task does not need, can be an item
+type of the profile, not a habit of prose: see [Found
+work](concepts.md#found-work). The type's `when` says when to open one, and
+its `route` sends the pointer to the roles that act on the human's choice, so
+the prose of a role need not tell the coordinator or the architect to relay it.
+
 `notes/STATUS/ROLE.md`, at the nearest level of a profile's `extends:`
 chain that has one, appends inside a composed prompt's entry for that
 (status, role) pair — the place to add words for one role's turn in one

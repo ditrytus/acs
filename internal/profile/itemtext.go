@@ -85,6 +85,9 @@ func (t *ItemType) closeLine(outcome string) string {
 	if o.NoteRequired() {
 		note = "NOTE"
 	}
+	if outcome == t.ChoiceOutcome() {
+		outcome = "OPTION"
+	}
 	return "acs item close ID ITEM " + outcome + " " + note
 }
 

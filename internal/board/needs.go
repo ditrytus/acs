@@ -175,12 +175,25 @@ func (p *Project) cardItems(s *State) []cardItem {
 // verb is the word for what the opener of the item did.
 func (c cardItem) verb() string { return cmp.Or(c.words.verb, "opened") }
 
+// outcome is the outcome of the type that the word of a card closes the item
+// with: the outcome of that name, else the one that takes an option.
+func (c cardItem) outcome(word string) profile.ItemOutcome {
+	if o, ok := c.Type.Outcomes[word]; ok {
+		return o
+	}
+	return c.Type.Outcomes[c.Type.ChoiceOutcome()]
+}
+
 // command is the command of acs that closes the item with the first outcome
-// that needs no note, or else with the first outcome.
+// that needs no note, or else with the first outcome. For a choice, it is the
+// command that takes the word of one of them.
 func (c cardItem) command() string {
+	if c.Type.Response == profile.ItemResponseChoice {
+		return fmt.Sprintf("acs item close %s %d OUTCOME", c.Task.ID, c.Seq)
+	}
 	outcome, note := c.Outcomes[0], " NOTE"
 	for _, o := range c.Outcomes {
-		if !c.Type.Outcomes[o].NoteRequired() {
+		if !c.outcome(o).NoteRequired() {
 			outcome, note = o, ""
 			break
 		}
@@ -189,7 +202,7 @@ func (c cardItem) command() string {
 	if c.Type.Response == profile.ItemResponseText {
 		note = " NOTE"
 	}
-	if short := c.Type.Outcomes[outcome].Command; short != "" {
+	if short := c.outcome(outcome).Command; short != "" {
 		return fmt.Sprintf("acs %s %s %d%s", short, c.Task.ID, c.Seq, note)
 	}
 	return fmt.Sprintf("acs item close %s %d %s%s", c.Task.ID, c.Seq, outcome, note)
@@ -202,7 +215,11 @@ func writeCardItems(b *strings.Builder, items []cardItem) {
 		if n == 0 || items[n-1].Item.Type != c.Item.Type {
 			fmt.Fprintf(b, "### %s%ss\n\n", strings.ToUpper(c.Item.Type[:1]), c.Item.Type[1:])
 		}
-		fmt.Fprintf(b, "- **%s** %s — %s by %s — `%s`\n", c.Task.ID, cell(c.Text()), c.verb(), c.Actor, c.command())
+		var choices string
+		if c.Type.Response == profile.ItemResponseChoice {
+			choices = " (OUTCOME: " + cell(strings.Join(c.Outcomes, ", ")) + ")"
+		}
+		fmt.Fprintf(b, "- **%s** %s — %s by %s — `%s`%s\n", c.Task.ID, cell(c.Text()), c.verb(), c.Actor, c.command(), choices)
 		if n == len(items)-1 || items[n+1].Item.Type != c.Item.Type {
 			b.WriteString("\n")
 		}

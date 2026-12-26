@@ -23,6 +23,16 @@ func TestValidateItems(t *testing.T) {
 		}
 	}
 	rootItems := map[string]*ItemType{"remark": remark(route(rootEntry))}
+	options := func(outcomes ...string) func(*ItemType) {
+		return func(t *ItemType) {
+			t.Response = ItemResponseChoice
+			t.Args = map[string]ItemArg{"colors": {Kind: ItemArgOptions, Required: true}}
+			t.Outcomes = map[string]ItemOutcome{}
+			for _, name := range outcomes {
+				t.Outcomes[name] = ItemOutcome{Restrict: Actors{ActorHuman}}
+			}
+		}
+	}
 	for _, tc := range []struct {
 		name, typ string
 		change    func(*ItemType)
@@ -36,7 +46,22 @@ func TestValidateItems(t *testing.T) {
 		{"an unknown actor", "remark", func(t *ItemType) { t.Open.Restrict = Actors{"nobody"} }, nil, "not an agent type"},
 		{"no outcome", "remark", func(t *ItemType) { t.Outcomes = nil }, nil, "no outcome"},
 		{"a kind of argument", "remark", func(t *ItemType) { t.Args = map[string]ItemArg{"at": {Kind: "time"}} }, nil, "not implemented"},
-		{"a response", "remark", func(t *ItemType) { t.Response = "choice" }, nil, "not implemented"},
+		{"a response", "remark", func(t *ItemType) { t.Response = "choices" }, nil, "not implemented"},
+		{"a choice of outcomes", "remark", func(t *ItemType) { t.Response = "choice" }, nil, ""},
+		{"options of the opener", "remark", options("seen"), nil, ""},
+		{"options without a choice", "remark", func(t *ItemType) {
+			options("seen")(t)
+			t.Response = ""
+		}, nil, "needs response: choice"},
+		{"options that are not required", "remark", func(t *ItemType) {
+			options("seen")(t)
+			t.Args = map[string]ItemArg{"colors": {Kind: ItemArgOptions}}
+		}, nil, "is required"},
+		{"options for two outcomes of the human", "remark", options("seen", "other"), nil, "exactly one outcome"},
+		{"a command for the outcome of an option", "remark", func(t *ItemType) {
+			options("seen")(t)
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Command: "saw"}}
+		}, nil, "not implemented"},
 		{"a hold of the current status", "remark", func(t *ItemType) { t.Holds = []Hold{{Leave: &StatusSet{Current: true}}} }, nil, ""},
 		{"a hold with no key", "remark", func(t *ItemType) { t.Holds = []Hold{{}} }, nil, "one of leave and enter"},
 		{"a hold of an unknown status", "remark", func(t *ItemType) { t.Holds = []Hold{{Enter: &StatusSet{Statuses: []string{"gone"}}}} }, nil, "no workflow has the status"},
@@ -65,6 +90,9 @@ func TestValidateItems(t *testing.T) {
 			t.Open.Command = "seen"
 			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Command: "seen"}}
 		}, nil, `the command "seen" is named twice`},
+		{"a command that one type names twice", "remark", func(t *ItemType) {
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Command: "saw"}, "gone": {Restrict: Actors{ActorHuman}, Command: "saw"}}
+		}, nil, `the command "saw" is named twice by the type "remark"`},
 		{"a flag of the engine", "remark", func(t *ItemType) { t.Open.Flag = "blocked-by" }, nil, `"blocked-by" is a flag of the engine`},
 		{"a flag of an outcome", "remark", func(t *ItemType) {
 			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Flag: "saw"}}
@@ -102,6 +130,35 @@ func TestAStatusSetInYAML(t *testing.T) {
 			t.Errorf("%s: no error", text)
 		case want != "" && (err != nil || s.String() != want):
 			t.Errorf("%s = %q, %v, want %q", text, s.String(), err, want)
+		}
+	}
+}
+
+func TestTypesThatShareACommandTakeOneForm(t *testing.T) {
+	t.Parallel()
+	typ := func(response, note string) *ItemType {
+		return &ItemType{
+			Open:     ItemOpen{Restrict: Actors{ActorAny}},
+			Response: response,
+			Outcomes: map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Command: "saw", Note: note}},
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		other *ItemType
+		want  bool
+	}{
+		{"the same form", typ("", ""), true},
+		{"a required note", typ("", ItemNoteRequired), false},
+		{"an answer", typ(ItemResponseText, ""), false},
+	} {
+		p := &Profile{Items: map[string]*ItemType{"a": typ("", ""), "b": tc.other}}
+		err := errors.Join(p.validateItems()...)
+		if got := err == nil; got != tc.want {
+			t.Errorf("%s: validateItems = %v", tc.name, err)
+		}
+		if !tc.want && err != nil && !strings.Contains(err.Error(), "the same form") {
+			t.Errorf("%s: validateItems = %v, want the same form", tc.name, err)
 		}
 	}
 }

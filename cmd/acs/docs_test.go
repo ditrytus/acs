@@ -66,14 +66,11 @@ func documentedCommands(t *testing.T) []command {
 		t.Fatal(err)
 	}
 	out := slices.Clone(commands)
-	short := prof.ShortCommands()
+	short := profileCommandList(prof)
 	if len(short) == 0 {
 		t.Fatal("the root profile names no command")
 	}
-	for _, s := range short {
-		out = append(out, shortCommand(prof, s))
-	}
-	return out
+	return append(out, short...)
 }
 
 // TestDocsMentionEveryCommand fails if docs/ never mentions one of the
