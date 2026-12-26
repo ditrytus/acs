@@ -318,8 +318,9 @@ started a turn or was queued, or plain "found" (with the failure on
 not — a backend with no way to type into a session at all (a plain
 terminal), a delivery that itself failed, or a wake that neither event
 answered — so a human or the coordinator still knows to wake it by hand
-only when the action could not. `acs move` and `acs answer` also print a
-`wake failed` line for a wake of their own that fails. The old
+only when the action could not. `acs move`, and `acs answer` for a return from
+an interrupt, also print a `wake failed` line for a wake of their own that
+fails. For a question, `acs answer` says that it could not deliver the pointer. The old
 reference, when finding the session changed what the log had, is still
 recorded alongside either way, as `spawn_prev_ref`. A task's return from
 `awaiting-task` runs this same action for the status it returns to — see

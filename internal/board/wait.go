@@ -500,16 +500,16 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // caller's own last move, not something for caller to wake up to.
 //
 // Waking: a task moved; a question asked or answered; an item that keeps a task
-// in its status opened or closed; an item closed with an
-// outcome that objects to it, such as the rejection of an assumption; the
+// in its status opened or closed, which starts or ends a wait; an item closed
+// with an outcome that objects to it, such as the rejection of an assumption; the
 // first failed delivery of a pointer; a task created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
 // action.ran of agent.spawn whose result is bare "found" — agent.spawn
-// (ACS-140) already tried to wake that session itself and either could not
+// already tried to wake that session itself and either could not
 // (WakeError names why) or ran on a backend with no way to try at all, so
 // the caller still needs to notice and wake it by hand; a note on a task
-// whose status category is active or whose status is an interrupt; a
+// whose status category is active, whose status is an interrupt or which waits; a
 // session.stopped that [Project.stoppedIsWaking] finds so; a task.edited
 // that changes the title, the body or the blockers of a task whose status
 // category is not todo; session.unwatched
@@ -587,7 +587,7 @@ func (p *Project) holdsItsTask(s *State, id string, seq int) bool {
 		return false
 	}
 	i := t.Item(seq)
-	return i != nil && slices.ContainsFunc(p.holds(i), func(h profile.Hold) bool { return h.Leave != nil })
+	return i != nil && p.Profile.Items[i.Type].Keeps(i.Hold)
 }
 
 // taskCategoryIs reports whether the task named subject is, in s, in a
@@ -602,8 +602,8 @@ func (p *Project) taskCategoryIs(s *State, subject, category string) bool {
 // project-scope session's own stop), it is waking outright, the same as any
 // other event with no task. On a task, it is waking only if the task is
 // still in a status that e's own actor — the stopped session's agent type —
-// owns, and no task.moved or task.asked by that same actor landed on the
-// task after e.
+// owns, the task does not wait, and no task.moved or task.asked by that same
+// actor landed on the task after e.
 //
 // A hand-over moves the task away from the agent type that owned it (or
 // into an interrupt status, which no agent type owns), so a session that

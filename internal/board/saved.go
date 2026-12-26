@@ -186,7 +186,6 @@ type savedFacts struct {
 	LastSeq  int
 	LastTime time.Time
 
-	Ask  savedAsk
 	Note string
 
 	Failed []savedFailed
@@ -208,11 +207,6 @@ type savedSpawn struct {
 	Result                                             string
 	Seq                                                int
 	SpawnedAt, ClosedAt                                time.Time
-}
-
-type savedAsk struct {
-	Seq                   int
-	Actor, Question, Kind string
 }
 
 type savedApproval struct {
@@ -317,7 +311,6 @@ func mirrorTask(t *Task) savedTask {
 func mirrorFacts(f *eventFacts) savedFacts {
 	m := savedFacts{
 		HasLast: f.hasLast, LastSeq: f.lastSeq, LastTime: f.lastTime,
-		Ask:  savedAsk{Seq: f.ask.seq, Actor: f.ask.actor, Question: f.ask.question, Kind: f.ask.kind},
 		Note: f.note,
 	}
 	for _, x := range f.failed {
@@ -336,7 +329,6 @@ func mirrorFacts(f *eventFacts) savedFacts {
 func (m savedFacts) facts() eventFacts {
 	f := eventFacts{
 		hasLast: m.HasLast, lastSeq: m.LastSeq, lastTime: m.LastTime,
-		ask:  askFact{seq: m.Ask.Seq, actor: m.Ask.Actor, question: m.Ask.Question, kind: m.Ask.Kind},
 		note: m.Note,
 	}
 	for _, x := range m.Failed {

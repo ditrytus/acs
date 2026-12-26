@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -498,7 +497,7 @@ func runList(dir string, args []string) error {
 			status := v.Status
 			var marks []string
 			for _, w := range v.Waits {
-				marks = append(marks, cmp.Or(w.Mark, "waits"))
+				marks = append(marks, w.Words())
 			}
 			if len(marks) > 0 {
 				status += ", " + strings.Join(slices.Compact(marks), ", ")

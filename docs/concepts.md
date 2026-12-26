@@ -275,7 +275,7 @@ it was. A workflow declares at most one status of each interrupt kind:
 | Kind | Started by | Carries |
 |---|---|---|
 | `task` | `acs ask ID --blocked-by OTHER-ID` | The task it waits for. |
-| `decision` | — | No command enters it now. |
+| `decision` | — | No command enters it. Remove the status from the profile. |
 | `resource` | — | Not built yet; see [Not implemented yet](profile-reference.md#fields-the-engine-parses-but-does-not-run). |
 
 `acs ask ID --blocked-by` works only from a status of category `active`, for the

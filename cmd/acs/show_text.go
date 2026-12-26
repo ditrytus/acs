@@ -58,12 +58,8 @@ func showHeaderSection(p *board.Project, s *board.State, t *board.Task, st profi
 	status := paint.paint(categoryColor(st.Category), t.Status)
 	fmt.Fprintf(&b, "status %s (%s, owner %s) since %s\n", status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
 	fmt.Fprintf(&b, "priority %s\n", board.PriorityLabel(t.Priority))
-	for _, i := range p.HeldBy(t) {
-		typ, mark := p.Profile.Items[i.Type], "waits"
-		if typ != nil && typ.Show.Mark != "" {
-			mark = typ.Show.Mark
-		}
-		fmt.Fprintf(&b, "%s (%s #%d): %s\n", paint.paint(ansiBold, mark), i.Type, i.Seq, strings.ReplaceAll(i.Text(), "\n", " "))
+	for _, w := range p.WaitViews(t) {
+		fmt.Fprintf(&b, "%s (%s #%d): %s\n", paint.paint(ansiBold, w.Words()), w.Type, w.Item, strings.ReplaceAll(t.Item(w.Item).Text(), "\n", " "))
 	}
 	b.WriteString(showRepoLine(p, t))
 	if t.Workdir != "" {

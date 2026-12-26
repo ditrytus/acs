@@ -217,3 +217,21 @@ func TestEventViewsNotifyNamesWhatTheSessionWaitsFor(t *testing.T) {
 		t.Errorf("notify = %v, text = %q, want %q", last.Notify, last.NotifyText, want)
 	}
 }
+
+func TestEventViewsNotifyOnAQuestionItem(t *testing.T) {
+	p, _, parserID := fixture(t)
+	appendRawEvent(t, p, board.TypeItemOpened, parserID, "developer",
+		board.ItemOpened{Type: "question", Args: map[string]string{"text": "Which port?"}})
+
+	st, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, err := eventViews(p, st, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := views[len(views)-1]; !last.Notify || last.NotifyText != "Which port?" {
+		t.Errorf("the question = notify %v %q, want a notification with its text", last.Notify, last.NotifyText)
+	}
+}

@@ -190,7 +190,8 @@ Shows how full each limit of the profile is: one line for each limit, with
 its name, its count, its maximum and the IDs of the tasks that hold a
 slot. The named limits are first, then the limits of the agent types, each
 group by name. The count is the count that a move is checked against, so a
-task that waits in an interrupt is not counted. See
+task that [waits](concepts.md#waiting), for an open item or in an interrupt,
+is not counted. See
 [Work-in-progress limits](concepts.md#work-in-progress-limits).
 
 ```
@@ -642,7 +643,7 @@ without one of them, because a backend may bill logs apart from traces. A
 record has the body of the short type of the event (`task.noted`), the
 time of the event, severity `INFO`, the `TraceId` of the task, and the
 `SpanId` of the span the event falls in: the open turn or session for an
-event of a session, the interrupt for a question and its answer, else the
+event of a session, the wait for a question or its answer, else the
 open stay, and the root span once the task is final. Its attributes are
 `acs.event.seq`, `acs.event.type`, `acs.actor` and `acs.task.id`, then the
 data fields of the event, flattened under `acs.` with dots for nesting (a
@@ -1149,7 +1150,8 @@ and no limit on how long a quiet run of events can wait.
 
 By default, `acs wait` prints one short line for each event. It cuts
 free text — a note, a question, an answer, or another piece a line has
-— to 200 characters. It cuts a `task.asked` question, or the last words
+— to 200 characters. It cuts the text of an opened item, such as a
+question, or the last words
 of a stopped or a waiting session (`session.stopped`,
 `session.waiting`), to 500. A cut piece ends with ` … (acs show ID)`.
 

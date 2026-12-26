@@ -25,11 +25,6 @@ Given("a reader of the dashboard's API has the whole list of tasks", async ({ wo
   world.noted.set('since', response.headers.get('x-acs-sequence')!);
 });
 
-When('a client reads the list of tasks', async ({ world }) => {
-  const response = await read(world, '/api/tasks');
-  world.noted.set('list', await response.text());
-});
-
 When('a note is added to {string}', async ({ world }, title: string) => {
   await world.project.acs('note', world.tasks.get(title)!, 'One more fact.');
 });

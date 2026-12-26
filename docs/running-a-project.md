@@ -82,7 +82,9 @@ event is **waking** when it is one of these, and its actor is not the
 caller itself:
 
 - a task moved, by anyone, the system included;
-- a question asked or answered (`task.asked`, `task.answered`);
+- an item that keeps a task in its status, opened or closed: a question asked,
+  answered or withdrawn;
+- a wait for another task, started or ended (`task.asked`, `task.answered`);
 - a task created;
 - an `item.closed` that objects to the item: its outcome needs a note and
   its `restrict` does not name `opener`, such as the rejection of an assumption;
@@ -98,7 +100,6 @@ caller itself:
   coordinator sends that session a pointer itself. A wait skips the
   caller's own events, so `acs move` also prints `wake failed` for its own
   spawns, and `acs answer` says when it could not deliver its pointer;
-- an item that keeps a task in its status, opened or closed;
 - a note on a task whose status is active, or is an interrupt, or a task that
   [waits](concepts.md#waiting);
 - `session.unwatched`, and every other event with no task at all;

@@ -23,11 +23,7 @@ func (e holdError) Unwrap() []error { return e.errs }
 // an item is read from the profile now, so a change of the type applies to an
 // item that is open.
 func (p *Project) holds(i *Item) []profile.Hold {
-	typ := p.Profile.Items[i.Type]
-	if typ == nil || typ.Open.Hold == profile.ItemHoldOpener && !i.Hold {
-		return nil
-	}
-	return typ.Holds
+	return p.Profile.Items[i.Type].HoldsOf(i.Hold)
 }
 
 // keepsInStatus reports whether a hold of the item i keeps t in the status

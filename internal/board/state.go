@@ -11,6 +11,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // Short event types. The log adds [eventlog.TypePrefix] to each.
@@ -131,8 +132,8 @@ type TaskAsked struct {
 // task named in the same [TaskAsked.BlockedBy] got a done status.
 // Override is `true` if the coordinator did not answer, and a human did.
 //
-// Note is set when the return ran after an earlier [TaskReturnDeferred]: it
-// names the deferral.
+// Note is in a log of an earlier version only: it names the deferral of a
+// return that ran after a [TaskReturnDeferred].
 type TaskAnswered struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
@@ -142,13 +143,11 @@ type TaskAnswered struct {
 	Note     string `json:"note,omitempty"`
 }
 
-// TaskReturnDeferred is the data of a task.return-deferred event. The task
-// waits in the interrupt status From, and its return to the status To was
-// refused because the owner of To is at its limit: Reason is the refusal.
-// Answer is the text of the answer that asked for the return, if there was
-// one. Auto is `true` if the engine tried the return by itself, because the
-// task that the task waits for got a done status. The task stays in From,
-// and the engine runs the return again when a slot frees.
+// TaskReturnDeferred is the data of a task.return-deferred event, which only
+// an earlier version wrote: a limit refused the return of a task from the
+// interrupt status From to the status To. Reason is the refusal, Answer the
+// text of the answer that asked for the return, and Auto is `true` if the engine
+// tried the return by itself. The fold reads the event and changes nothing.
 type TaskReturnDeferred struct {
 	From   string `json:"from"`
 	To     string `json:"to"`
@@ -256,7 +255,7 @@ type CheckRan struct {
 // when worktree.remove removes them. The task folds these onto itself, so
 // they survive later transitions. Spawned and SpawnRef are set only by
 // agent.spawn: Spawned is "started", "not started (ACS_BACKEND=none)",
-// "found and woken" (ACS-140: the reused session it found took the wake
+// "found and woken" (the reused session it found took the wake
 // message), "found" (a reused session, not woken: WakeError names why), or
 // "found, not woken (ACS_BACKEND=none)" ([NoneBackend] never has a real
 // session to wake). SpawnRef is the backend's reference to the session it
@@ -1025,6 +1024,13 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 	}
+	if e.ShortType() == TypeTaskAsked {
+		var d TaskAsked
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t.Item(e.Seq()).Interrupt = d.To
+	}
 	if typ := e.ShortType(); typ == TypeTaskAsked || typ == TypeTaskAnswered {
 		if text, ok := noteText(e); ok {
 			t.LastNote = text
@@ -1033,6 +1039,20 @@ func (s *State) apply(e eventlog.Event) error {
 	}
 	t.record(e)
 	return nil
+}
+
+// leaveOldQuestion withdraws the open question of a log of an earlier version
+// that moved t to the interrupt status from, and reports whether t has one. A
+// profile of that version could declare a transition out of the interrupt, so a
+// move of its log can start at a status that the translation did not take t to.
+func (t *Task) leaveOldQuestion(from, actor string) bool {
+	left := false
+	for _, i := range t.OpenItems() {
+		if i.Interrupt == from {
+			i.Outcome, i.ClosedBy, left = profile.ItemOutcomeWithdraw, actor, true
+		}
+	}
+	return left
 }
 
 // fold folds an event that is not old.
@@ -1073,7 +1093,7 @@ func (s *State) fold(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		if t.Status != d.From {
+		if t.Status != d.From && !t.leaveOldQuestion(d.From, e.Actor) {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()

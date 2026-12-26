@@ -409,8 +409,8 @@ type Move struct {
 	// Cut, when given, lets the caller stop the checks and the scripts of
 	// this move.
 	Cut *Cut
-	// read, when set, gives the move the state that it judges, the state that
-	// it returns, and the states of the deferred returns after it. The checks
+	// read, when set, gives the move the state that it judges and the state
+	// that it returns. The checks
 	// and the actions of the move read the board themselves.
 	read stateReader
 }
@@ -460,7 +460,7 @@ var errTaskMoved = errors.New("the task moved after the caller read it")
 // A move into a done-category status also returns each task that waits on
 // m.ID through a [profile.InterruptTask] interrupt, running agent.spawn for
 // the status each one returns to first ([Project.planReturns]), the same as
-// a transition into it would (ACS-140); the same before-the-lock timing
+// a transition into it would; the same before-the-lock timing
 // applies, so a failure to spawn one waiting task's own owner never stops
 // this move.
 func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
@@ -733,7 +733,7 @@ type returnSpawn struct {
 
 // planReturns finds every task in state s that waits on blocker through a
 // [profile.InterruptTask] interrupt, and runs agent.spawn for the status
-// each one would return to (ACS-140): a task's automatic return from
+// each one would return to: a task's automatic return from
 // awaiting-task must start or wake that status's owner exactly as a
 // transition into it would, the same as [Project.AnswerTask] already does
 // for an explicit answer. planReturns runs before [Project.MoveTask] ever
@@ -1409,16 +1409,31 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	case err != nil:
 		return nil, err
 	case seq == 0 && t.ReturnTo == "":
-		return nil, fmt.Errorf("%s is not waiting for an answer", t.ID)
+		return nil, notWaiting(t)
 	case seq == 0:
 		return p.returnTask(a, t, ans.Text)
 	}
-	typ, outcome := p.Profile.QuestionType()
-	err = p.CloseItems(a, ans.Session, ans.ID, typ, []int{seq}, outcome, ans.Text)
+	return p.answerQuestion(a, ans)
+}
+
+func notWaiting(t *Task) error { return fmt.Errorf("%s is not waiting for an answer", t.ID) }
+
+// answerQuestion closes the question that ans answers. It picks the question
+// again under the lock of the log, so that one which closed in the meantime is
+// refused with [ErrQuestionClosed].
+func (p *Project) answerQuestion(a Actor, ans Answer) (*Task, error) {
+	_, outcome := p.Profile.QuestionType()
+	err := p.closeItems(a, ans.Session, ans.ID, outcome, ans.Text, func(t *Task) ([]int, error) {
+		seq, err := p.pick(t, ans)
+		if err == nil && seq == 0 {
+			err = notWaiting(t)
+		}
+		return []int{seq}, err
+	})
 	if err != nil {
 		return nil, err
 	}
-	s, err = p.latest()
+	s, err := p.latest()
 	if err != nil {
 		return nil, err
 	}
@@ -1427,8 +1442,8 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 
 // returnTask returns t from its interrupt status to the status that it asked
 // from, running that status's own agent.spawn first — starting or waking its
-// owner exactly as a transition into it would (ACS-140), the same as the
-// engine's own automatic return already does ([Project.planReturns]). Like
+// owner exactly as a transition into it would, the same as the
+// engine's automatic return does ([Project.planReturns]). Like
 // [Project.MoveTask]'s own actions, the spawn runs before returnTask ever takes
 // the log's lock, and a stale-state guard (SinceSeq) refuses the answer,
 // without retrying, if the task moved while it ran. A failed spawn still
@@ -1579,7 +1594,12 @@ func (p *Project) askOptions(w *profile.Workflow, t *Task, a Actor) []Option {
 	if w.Statuses[t.Status].Category == profile.CategoryActive {
 		if question != nil {
 			o := Option{Transition: profile.Transition{Restrict: question.Open.Restrict}, Verb: "ask"}
-			if !p.may(question.Open.Restrict, actorOnTask{Actor: a, session: t.ID}, t, nil) {
+			// An agent type of the scope task asks from a session on the task.
+			session := t.ID
+			if p.Profile.Agents[a.Name].IsProjectScope() {
+				session = ""
+			}
+			if !p.may(question.Open.Restrict, actorOnTask{Actor: a, session: session}, t, nil) {
 				o.Blocked = append(o.Blocked, fmt.Sprintf("only %s can ask", whoMay(question.Open.Restrict, t, nil)))
 			}
 			out = append(out, o)

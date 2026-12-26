@@ -44,6 +44,9 @@ const (
 	// ItemOutcomeWithdraw is the outcome that closes each open item that holds a
 	// task, when the task enters a done status.
 	ItemOutcomeWithdraw = "withdraw"
+	// ItemOutcomeAnswer is the outcome that an answer of a log of an earlier
+	// version closes its question with.
+	ItemOutcomeAnswer = "answer"
 	// holdCurrent is the set of a hold that is the status of the task at the
 	// time the item was opened.
 	holdCurrent = "current"
@@ -91,7 +94,7 @@ var ErrNotImplemented = errors.New("not implemented yet")
 // to items, the outcomes that the type which takes them must have.
 var legacyOutcomes = map[string][]string{
 	LegacyAssumption: {"acknowledge", "reject", ItemOutcomeWithdraw},
-	LegacyQuestion:   {"answer", ItemOutcomeWithdraw},
+	LegacyQuestion:   {ItemOutcomeAnswer, ItemOutcomeWithdraw},
 }
 
 // pageKinds are the kinds of needs, cards and notes that the dashboard page has
@@ -111,6 +114,22 @@ type ItemType struct {
 	Show     ItemShow               `yaml:"show"`
 	// Holds lists the moves of the task that an open item refuses.
 	Holds []Hold `yaml:"holds"`
+}
+
+// HoldsOf returns the holds of an item of the type, none when it holds nothing.
+// chosen is the choice of the opener, which counts only for a type that lets
+// the opener choose.
+func (t *ItemType) HoldsOf(chosen bool) []Hold {
+	if t == nil || t.Open.Hold == ItemHoldOpener && !chosen {
+		return nil
+	}
+	return t.Holds
+}
+
+// Keeps reports whether an item of the type can keep a task in its status:
+// whether one of its [ItemType.HoldsOf] is a leave hold.
+func (t *ItemType) Keeps(chosen bool) bool {
+	return slices.ContainsFunc(t.HoldsOf(chosen), func(h Hold) bool { return h.Leave != nil })
 }
 
 // A Hold names the moves that an open item refuses. Exactly one field is set.

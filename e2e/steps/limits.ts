@@ -18,14 +18,6 @@ Given(/^a project whose profile limits the statuses in-development and in-review
   await writeFile(join(world.project.dir, 'profile.yaml'), text.replace('    max: 1\n', `    max: ${max}\n`));
 });
 
-Given('a limit that is full', async ({ world }) => {
-  await world.project.replaceInProfile(
-    'triggers:\n',
-    'limits:\n  in-flight:\n    max: 1\n    statuses:\n      delivery: [in-development]\ntriggers:\n',
-  );
-  await createTaskIn(world, 'Holder', 'in-development');
-});
-
 // askInsideLimit makes a task that asks from in-development, a status that
 // the limits of these scenarios count. The human moves it there, so a full
 // limit lets it in.
@@ -120,11 +112,13 @@ Then(/^"([^"]*)" is marked as from the (project|library) profile$/, async ({ wor
 
 const asked = new WeakMap<World, { kind: string; name: string; max: number; count: number; tasks: string[] }[]>();
 
-When('the human asks for the limits', async ({ world }) => {
+async function askForLimits(world: World): Promise<void> {
   const { stdout } = await world.project.acs('limits', '-o', 'json');
   asked.set(world, JSON.parse(stdout));
   world.noted.set('limits', (await world.project.acs('limits')).stdout);
-});
+}
+
+When('the human asks for the limits', async ({ world }) => askForLimits(world));
 
 const expectLimit = (world: World, count: number, max: number, ids: string[]) => {
   expect(asked.get(world)).toContainEqual({ kind: 'limit', name: 'in-flight', max, count, tasks: ids });
@@ -135,10 +129,11 @@ Then('the limit holds {int} of {int} tasks and names {string}', async ({ world }
   expectLimit(world, count, max, [id(world, title)]);
 });
 
+// The limit holds the tasks of the scenario, in the order of their creation, or
+// none.
 Then('the limit holds {int} of {int} tasks', async ({ world }, count: number, max: number) => {
-  const { stdout } = await world.project.acs('limits', '-o', 'json');
-  const limit = (JSON.parse(stdout) as { name: string; max: number; count: number }[]).find((l) => l.name === 'in-flight');
-  expect(limit).toMatchObject({ max, count });
+  if (!asked.has(world)) await askForLimits(world);
+  expectLimit(world, count, max, count === 0 ? [] : [...world.tasks.values()]);
 });
 
 Given('a profile with a limit', async ({ world }) => {

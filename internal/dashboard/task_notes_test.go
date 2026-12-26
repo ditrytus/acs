@@ -175,12 +175,12 @@ func TestTaskNoteViews(t *testing.T) {
 			[]string{"question Merge? answered", "answer no -> Merge?"},
 		},
 		{
-			"a question stays open when the task moves",
+			"a question that a move left has no answer",
 			[]event{
 				asked(decision("Merge?")),
-				{board.TypeTaskMoved, "human", board.TaskMoved{From: "in-progress", To: "dropped"}},
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "awaiting-decision", To: "dropped"}},
 			},
-			[]string{"question Merge? open"},
+			[]string{"question Merge? not answered"},
 		},
 		{
 			"a move with a note is an entry, with its formatted note",
@@ -201,9 +201,9 @@ func TestTaskNoteViews(t *testing.T) {
 			"a move that leaves a question follows it",
 			[]event{
 				asked(decision("Merge?")),
-				{board.TypeTaskMoved, "human", board.TaskMoved{From: "in-progress", To: "dropped", Note: "no need"}},
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "awaiting-decision", To: "dropped", Note: "no need"}},
 			},
-			[]string{"question Merge? open", "move no need in-progress → dropped"},
+			[]string{"question Merge? not answered", "move no need awaiting-decision → dropped"},
 		},
 		{
 			"a withdrawn assumption names who withdrew it",

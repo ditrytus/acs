@@ -205,19 +205,18 @@ func TestComposePromptKeepsDifferingEntriesApart(t *testing.T) {
 	}
 }
 
-// TestComposePromptSaysAnswerFirstOnce proves that the decision interrupt's
-// text says that the human answers first and then moves the task, once in
-// the whole prompt.
-func TestComposePromptSaysAnswerFirstOnce(t *testing.T) {
+// TestComposePromptSaysOnceThatNothingEntersTheDecisionInterrupt proves that
+// the text of the decision interrupt is once in the whole prompt.
+func TestComposePromptSaysOnceThatNothingEntersTheDecisionInterrupt(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
 	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const sentence = "When your question asks the human to move the task, say that they answer first, which returns the task, and then move it."
+	const sentence = "No command moves a task into it: a task that asks a question stays in its status."
 	if n := strings.Count(c.Text, sentence); n != 1 {
-		t.Errorf("the answer-first sentence appears %d times, want 1:\n%s", n, c.Text)
+		t.Errorf("the sentence appears %d times, want 1:\n%s", n, c.Text)
 	}
 }
 

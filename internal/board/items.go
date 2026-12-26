@@ -47,7 +47,10 @@ type Item struct {
 	Args  map[string]string
 	// Status is the status of the task at the time the item was opened.
 	Status string
-	Hold   bool
+	// Interrupt is the interrupt status that a question of a log of an earlier
+	// version moved the task to, empty for every other item.
+	Interrupt string
+	Hold      bool
 	// Outcome is empty while the item is open. ClosedBy is the actor who closed
 	// it, and Note is what that actor added.
 	Outcome  string
@@ -244,6 +247,9 @@ func (p *Project) OpenItem(a Actor, session, id, typ string, args map[string]str
 		}
 		if hold && it.Open.Hold != profile.ItemHoldOpener {
 			return nil, fmt.Errorf("the type %q does not let the opener choose the hold", typ)
+		}
+		if p.Status(t).Final && it.Keeps(hold) {
+			return nil, fmt.Errorf("%s is in %s, which is final: nothing there can wait for an item of the type %q", t.ID, t.Status, typ)
 		}
 		e, err := p.event(a, TypeItemOpened, t.ID, ItemOpened{Type: typ, Args: args, Hold: hold})
 		return []eventlog.Event{e}, err

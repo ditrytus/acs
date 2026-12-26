@@ -309,7 +309,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 		StackedBy:   s.StackedBy(t.ID),
 		After:       append([]string(nil), t.After...),
 		AwaitedBy:   s.AwaitedBy(t.ID),
-		Waits:       p.waitViews(t),
+		Waits:       p.WaitViews(t),
 		LastNote:    t.LastNote,
 		Undelivered: p.Undelivered(t),
 		Links:       t.Links,
@@ -966,12 +966,14 @@ type WaitView struct {
 	Mark string `json:"mark,omitempty" yaml:"mark,omitempty"`
 }
 
-// String says that the task waits, and for which item.
-func (w WaitView) String() string {
-	return fmt.Sprintf("%s (%s #%d)", cmp.Or(w.Mark, "waits"), w.Type, w.Item)
-}
+// Words is the mark of the item, or "waits" when its type has none.
+func (w WaitView) Words() string { return cmp.Or(w.Mark, "waits") }
 
-func (p *Project) waitViews(t *Task) []WaitView {
+// String says that the task waits, and for which item.
+func (w WaitView) String() string { return fmt.Sprintf("%s (%s #%d)", w.Words(), w.Type, w.Item) }
+
+// WaitViews returns the open items that keep t in its status.
+func (p *Project) WaitViews(t *Task) []WaitView {
 	var out []WaitView
 	for _, i := range p.HeldBy(t) {
 		w := WaitView{Item: i.Seq, Type: i.Type}

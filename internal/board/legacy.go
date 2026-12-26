@@ -7,9 +7,6 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
-// outcomeAnswer is the outcome that an old answer closes its question with.
-const outcomeAnswer = "answer"
-
 // legacyEvent reports whether e is an event that the log of an earlier version
 // holds and that the fold reads as item events. t is the task of e as the
 // events before e leave it, nil when there is none. An answer to a wait on a
@@ -66,7 +63,7 @@ func translate(e eventlog.Event, t *Task, legacy map[string]string) ([]eventlog.
 		open := t.OpenItems()
 		for k := len(open) - 1; k >= 0; k-- {
 			if open[k].Type == typ {
-				return one(TypeItemClosed, &ItemClosed{Item: open[k].Seq, Outcome: outcomeAnswer, Note: d.Answer})
+				return one(TypeItemClosed, &ItemClosed{Item: open[k].Seq, Outcome: profile.ItemOutcomeAnswer, Note: d.Answer})
 			}
 		}
 		return nil, nil

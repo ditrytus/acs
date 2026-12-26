@@ -17,7 +17,6 @@ type eventFacts struct {
 	lastSeq  int
 	lastTime time.Time
 
-	ask  askFact
 	note string
 
 	// failed holds the last failed action of each triggered move, by the
@@ -45,14 +44,6 @@ type spawnFact struct {
 	spawnedAt, closedAt                                time.Time
 }
 
-// askFact is the last task.asked event of a task that decodes.
-type askFact struct {
-	seq      int
-	actor    string
-	question string
-	kind     string
-}
-
 // record keeps e as an event of t: it adds e to the raw events and to the
 // facts. Every fold of an event that [Task.Events] gives uses it.
 func (t *Task) record(e eventlog.Event) {
@@ -68,12 +59,6 @@ func (f *eventFacts) apply(e eventlog.Event) {
 		f.hasLast, f.lastSeq, f.lastTime = true, e.Seq(), e.Time
 	}
 	f.applySpawn(e)
-	if e.ShortType() == TypeTaskAsked {
-		var d TaskAsked
-		if e.DecodeData(&d) == nil {
-			f.ask = askFact{seq: e.Seq(), actor: e.Actor, question: d.Question, kind: d.Kind}
-		}
-	}
 	if e.ShortType() == TypeActionRan {
 		var d ActionRan
 		if e.DecodeData(&d) == nil && !d.Pass && d.On != "" {

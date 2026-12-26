@@ -414,10 +414,10 @@ Query parameters: `after` and `before` (each a sequence number; the result keeps
 
 Each entry has `sequence`, `time`, `task`, `actor`, `type`, and `summary`: the same line `acs log` prints. `summary_html` renders `summary` as safe HTML, with a link for a URL or a task ID in it (see `GET /api/tasks/{id}` above). `block_html` is set under the same rule as a history entry's. Two more fields, both often empty: `output` is a `check.ran` event's own command output, or a failed `action.ran` event's own error text, since `summary` never carries either in full; `notify` is true for an event that wants the attention of the human, with `notify_title` and `notify_text` the words for it. The page raises no notification: these fields are for a client of the API.
 
-The server sets `notify` for these events, and for no other, so never for an `item.opened` event:
+The server sets `notify` for these events, and for no other:
 
 - a task that enters a status a human owns: the title is the task, the text is that status's own needs line;
-- a new open question: the title is the task, the text is the question;
+- a new open question, an `item.opened` of the type that `acs ask` opens: the title is the task, the text is the question (an item of another type does not notify);
 - `session.waiting`: the title is the task, the text is the session's own wait message, or what it waits for and for which tool, for example "developer waits for a permission to use Bash";
 - `session.unwatched`, for an agent type the profile marks `watch: true`: the title is the agent type, the text says it has no wait armed.
 
@@ -472,7 +472,7 @@ A refusal from the engine gives status 409, with `{"error": "..."}`, the same te
 | `POST /api/tasks/{id}/note` | `{"text"}` | `acs note` |
 | `POST /api/tasks/{id}/priority` | `{"priority"}` (a number, or `null` to clear it) | `acs edit --priority` |
 
-An answer that names a `question` is refused when that question is not the open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. An answer with no `question` answers the open question; with several open questions it is refused.
+An answer that names a `question` is refused when that question is not an open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. An answer with no `question` answers the open question; with several open questions it is refused.
 
 `transition` is optional: the name of the one transition that the move can use. The server refuses it when that transition does not lead from the task's status to `to`, or when a trigger fires it. Without it, the server takes a transition that leads to `to`.
 

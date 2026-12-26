@@ -1,6 +1,7 @@
 package board
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -77,5 +78,75 @@ func TestAnAnswerWithSeveralOpenQuestionsNeedsTheNumber(t *testing.T) {
 	}
 	if want := []string{"which colour?"}; !slices.Equal(held, want) {
 		t.Errorf("held by %q, want %q", held, want)
+	}
+}
+
+// The question of a task can close between the read of an answer and its write.
+func TestAnAnswerThatLosesARaceSaysThatTheQuestionIsClosed(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	id := mustCreate(t, p, "work").ID
+	mustMove(t, p, coordinator, id, "in-progress")
+	mustAsk(t, p, developer, id, "which colour?")
+	first := p.Questions(stateTask(t, p, id))[0].Seq
+	if _, err := p.AnswerTask(human, Answer{ID: id, Text: "green"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// answerQuestion is the part of AnswerTask that runs after its read.
+	if _, err := p.answerQuestion(human, Answer{ID: id, Text: "blue", Question: first}); !errors.Is(err, ErrQuestionClosed) {
+		t.Errorf("err = %v, want ErrQuestionClosed", err)
+	}
+}
+
+func TestTheOptionsOfTheCoordinatorLetItAsk(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	id := mustCreate(t, p, "work").ID
+	mustMove(t, p, coordinator, id, "in-progress")
+	s := mustState(t, p)
+	for _, o := range p.Options(s, s.Tasks[id], coordinator) {
+		if o.Verb == "ask" && len(o.Blocked) > 0 {
+			t.Errorf("ask is blocked: %q", o.Blocked)
+		}
+	}
+	if _, err := p.AskTask(coordinator, Ask{ID: id, Text: "why?"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoQuestionIsAskedOnAFinishedTask(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	id := mustCreate(t, p, "work").ID
+	mustMove(t, p, human, id, "dropped")
+	if _, err := p.AskTask(human, Ask{ID: id, Text: "why?"}); err == nil || !strings.Contains(err.Error(), "which is final") {
+		t.Errorf("err = %v, want a refusal that says the status is final", err)
+	}
+}
+
+func TestAnAnswerPastAFullLimitPointsTheDeveloper(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	one := 1
+	developerAgent := f.p.Profile.Agents["developer"]
+	developerAgent.Limit = &one
+	f.p.Profile.Agents["developer"] = developerAgent
+	f.session(t, "developer", f.task, "workspace:4", 4242)
+	mustAsk(t, f.p, developer, f.task, "which port?")
+	other := mustCreate(t, f.p, "other").ID
+	mustMove(t, f.p, human, other, "in-progress")
+
+	if _, err := f.p.AnswerTask(coordinator, Answer{ID: f.task, Text: "8080"}); err != nil {
+		t.Fatal(err)
+	}
+	if typed := f.typed["workspace:4"]; len(typed) != 1 || !strings.Contains(typed[0], "question #") {
+		t.Errorf("typed = %q, want one pointer to the developer", typed)
+	}
+	_, agents := f.p.LimitCounts(mustState(t, f.p))
+	for _, l := range agents {
+		if l.Name == "developer" && l.Count != 2 {
+			t.Errorf("the developer limit holds %d of %d, want 2 of 1", l.Count, l.Max)
+		}
 	}
 }

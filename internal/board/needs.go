@@ -265,14 +265,6 @@ func (p *Project) writeQuestions(b *strings.Builder, t *Task) {
 	}
 }
 
-// LastAsk returns the sequence number, the actor, the question and the kind
-// of the last [TaskAsked] event of t that decodes, and zero values if t has
-// none. It reads the fold's own facts, not the raw events.
-func (t *Task) LastAsk() (sequence int, actor, question, kind string) {
-	a := t.facts.ask
-	return a.seq, a.actor, a.question, a.kind
-}
-
 // IsBackward reports whether to comes at or before from in the declared
 // order of w's statuses: a move that usually carries a note that says what
 // to change. [Project.writeNeedsBlock] uses it for the board's own `--note

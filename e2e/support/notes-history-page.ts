@@ -178,8 +178,4 @@ export class NotesHistoryPage {
     await expect(line).toContainText(/-developer/);
     await expect(line.locator('a')).toHaveCount(0);
   }
-
-  async expectLineWith(text: string): Promise<void> {
-    await expect(this.line(text)).toHaveCount(1);
-  }
 }

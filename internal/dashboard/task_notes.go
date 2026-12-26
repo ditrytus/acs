@@ -70,7 +70,7 @@ func taskNoteViews(p *board.Project, t *board.Task, l linker) ([]taskNoteView, e
 		return nil, err
 	}
 	questionType, answer := p.Profile.QuestionType()
-	n := noteViews{p: p, t: t, l: l, asked: map[int]int{}}
+	n := noteViews{t: t, l: l, asked: map[int]int{}}
 	// old is the id of the open question of a log of an earlier version, whose
 	// answer does not name it; deferred is the index of the deferred answer of
 	// that question, -1 with none, and given its text, which the end of the
@@ -142,7 +142,6 @@ func taskNoteViews(p *board.Project, t *board.Task, l linker) ([]taskNoteView, e
 
 // noteViews builds the list of [taskNoteViews].
 type noteViews struct {
-	p   *board.Project
 	t   *board.Task
 	l   linker
 	out []taskNoteView

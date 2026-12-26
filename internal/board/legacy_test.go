@@ -86,7 +86,8 @@ func TestAnOldAssumptionWithNoLegacyMapStopsTheFold(t *testing.T) {
 }
 
 // The log holds an answered question, a wait on a task that its answer ended, a
-// question with a deferred return, and an open question.
+// question with a deferred return, an open question, and a move out of the
+// interrupt status, by a transition that a profile could declare.
 func TestAnOldLogOfQuestionsFoldsToItemsOnTasksThatDidNotMove(t *testing.T) {
 	t.Parallel()
 	events, err := eventlog.Open("testdata/questions/before-items.log").ReadAll()
@@ -112,6 +113,11 @@ func TestAnOldLogOfQuestionsFoldsToItemsOnTasksThatDidNotMove(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("items = %q, want %q", got, want)
+	}
+
+	left := s.Tasks["T-3"]
+	if left.Status != "dropped" || len(left.Items) != 1 || left.Items[0].Outcome != "withdraw" || left.Items[0].ClosedBy != "human" {
+		t.Errorf("the task that left its question = %s, items %+v; want dropped and the question withdrawn by the human", left.Status, left.Items)
 	}
 
 	if _, err := Fold(events); err == nil || !strings.Contains(err.Error(), "add `legacy: {question: TYPE}`") {

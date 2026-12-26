@@ -688,13 +688,14 @@ func eventOutput(typ string, decode func(any) error) string {
 // needs: the status a task.moved event's own new status is, and whether an
 // agent type marked watch: true.
 //
-// It notifies on exactly four kinds of event, and nothing else — in
-// particular never an item.opened event:
+// It notifies on these events, and on nothing else:
 //
 //   - task.moved, when its own new status is one a human owns: the title
 //     is the task, the text is that status's own needs line.
 //   - task.asked, when it opens a new decision interrupt: the title is the
 //     task, the text is the question.
+//   - item.opened, of the type that acs ask opens: the title is the task, the
+//     text is the question.
 //   - session.waiting: the title is the task, the text is the session's own
 //     wait message.
 //   - session.unwatched, for an agent type the profile marks watch: true:
