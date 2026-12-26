@@ -413,8 +413,8 @@ func (p *Project) freshReason(d sessionDecision) string {
 	return fmt.Sprintf("its session is dead (%s) and the harness cannot resume it", d.Reason)
 }
 
-// upWake types message into the live session of m, which the backend resumed and
-// nobody woke, and waits for the turn that it starts.
+// upWake types message into the live session of m, such as one that the backend
+// resumed and nobody woke, and waits for the turn that it starts.
 func (p *Project) upWake(ctx context.Context, b Backend, m upMember, t *Task, d sessionDecision, message string) (string, error) {
 	place := p.projectPlace(m.agent)
 	if t != nil {

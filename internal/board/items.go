@@ -28,6 +28,9 @@ type ItemClosed struct {
 	Item    int    `json:"item"`
 	Outcome string `json:"outcome"`
 	Note    string `json:"note,omitempty"`
+	// Deliver names the to of each entry of the outcome's route: the pointers
+	// that the engine owes until an item.delivered settles them.
+	Deliver []string `json:"deliver,omitempty"`
 }
 
 // itemTextArg is the argument that holds the text of an item.
@@ -53,6 +56,8 @@ type Item struct {
 	Outcome  string
 	ClosedBy string
 	Note     string
+	// Owed holds the pointers of the outcome's route that are not delivered.
+	Owed []Delivery
 }
 
 // Open reports whether no outcome closed the item.
@@ -105,6 +110,14 @@ func (s *State) applyItem(e eventlog.Event) error {
 			return err
 		}
 		t.Items = append(t.Items, &Item{Seq: e.Seq(), Type: d.Type, Actor: e.Actor, Args: maps.Clone(d.Args), Status: t.Status, Hold: d.Hold})
+	case TypeItemDelivered:
+		var d ItemDelivered
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		if i := t.Item(d.Item); i != nil {
+			i.delivered(e.Seq(), d)
+		}
 	case TypeItemClosed:
 		var d ItemClosed
 		if err := e.DecodeData(&d); err != nil {
@@ -112,6 +125,9 @@ func (s *State) applyItem(e eventlog.Event) error {
 		}
 		if i := t.Item(d.Item); i != nil && i.Open() {
 			i.Outcome, i.ClosedBy, i.Note = d.Outcome, e.Actor, d.Note
+			for _, to := range d.Deliver {
+				i.Owed = append(i.Owed, Delivery{To: to})
+			}
 		}
 	}
 	return nil
@@ -256,11 +272,12 @@ func checkItemArgs(typ string, it *profile.ItemType, args map[string]string) err
 }
 
 // CloseItem closes the open item seq of the task id with an outcome of its
-// type, and records note with it. The actor a, from a session on the task
-// session, must be one that the outcome lets choose it. Only a human can close
-// an item whose type the profile does not have, with any outcome.
+// type, records note with it and gives the pointers of the outcome's route. The
+// actor a, from a session on the task session, must be one that the outcome
+// lets choose it. Only a human can close an item whose type the profile does
+// not have, with any outcome.
 func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note string) error {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
 			return nil, err
@@ -268,16 +285,21 @@ func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note 
 		e, err := p.closeEvent(actorOnTask{Actor: a, session: session}, t, seq, outcome, strings.TrimSpace(note))
 		return []eventlog.Event{e}, err
 	})
-	return p.explain(err)
+	if err != nil {
+		return p.explain(err)
+	}
+	p.deliverAdded(added)
+	return nil
 }
 
 // CloseItems closes, in one write, the items seqs of the type typ on the task
 // id with an outcome, and records note with each. With seqs empty it closes
-// every open item of the type. It is the close of a command that a profile
-// names, so it refuses an item of another type. The actor a, from a session on
-// the task session, must be one that the outcome lets choose it.
+// every open item of the type. It gives the pointers of the outcome's route. It
+// is the close of a command that a profile names, so it refuses an item of
+// another type. The actor a, from a session on the task session, must be one
+// that the outcome lets choose it.
 func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outcome, note string) error {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
 			return nil, err
@@ -311,7 +333,11 @@ func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outco
 		}
 		return out, nil
 	})
-	return p.explain(err)
+	if err != nil {
+		return p.explain(err)
+	}
+	p.deliverAdded(added)
+	return nil
 }
 
 // closeEvent is the event that closes one item, after its checks.
@@ -321,6 +347,7 @@ func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note stri
 		return eventlog.Event{}, fmt.Errorf("%s has no item #%d", t.ID, seq)
 	}
 	it := p.Profile.Items[item.Type]
+	var deliver []string
 	switch {
 	case outcome == "":
 		return eventlog.Event{}, errors.New("the close needs an outcome")
@@ -339,11 +366,16 @@ func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note stri
 		if o.NoteRequired() && note == "" {
 			return eventlog.Event{}, fmt.Errorf("the outcome %q needs a note that says why", outcome)
 		}
+		if p.hasSessions() {
+			for _, r := range o.Route {
+				deliver = append(deliver, r.To)
+			}
+		}
 	}
 	if !item.Open() {
 		return eventlog.Event{}, fmt.Errorf("%s #%d of %s is not open: it was %s", item.Type, seq, t.ID, p.ItemState(item))
 	}
-	return p.event(a.Actor, TypeItemClosed, t.ID, ItemClosed{Item: seq, Outcome: outcome, Note: note})
+	return p.event(a.Actor, TypeItemClosed, t.ID, ItemClosed{Item: seq, Outcome: outcome, Note: note, Deliver: deliver})
 }
 
 // GoneItems returns a line for each open item of s whose type the profile does

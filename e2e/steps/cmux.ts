@@ -3,6 +3,7 @@ import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { readManualPage } from '../support/ci.ts';
 import { projectEmoji, projectName, type FakeWorkspace } from '../support/project.ts';
+import { confirmingPointers } from './pointers.ts';
 
 // fill puts the task's id and emoji and the project's name into the text of
 // a step.
@@ -96,10 +97,7 @@ Given('a task in awaiting-decision whose owner has a live session', async ({ wor
 // The answer ends only when the woken session starts a turn, so the step
 // starts that turn while acs answer runs.
 When('the human answers the question', async ({ world }) => {
-  const before = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
-  let finished = false;
-  const pending = world.project.acs('answer', world.current, 'Blue.').finally(() => (finished = true));
-  await Promise.all([pending, world.project.confirmWake('developer', world.current, () => finished, before)]);
+  await confirmingPointers(world, () => world.project.acs('answer', world.current, 'Blue.'));
 });
 
 Given('the fake cmux will fail the next send', async ({ world }) => {
@@ -255,10 +253,7 @@ When("the human edits the task's title to {string} with the CLI", async ({ world
 });
 
 When('the coordinator wakes the developer by sending the task back', async ({ world }) => {
-  let finished = false;
-  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development').finally(() => (finished = true));
-  const delivered = world.project.confirmWake('developer', world.current, () => finished);
-  await Promise.all([pending, delivered]);
+  await confirmingPointers(world, () => world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development'));
 });
 
 Then('cmux has a workspace titled {string} with the description {string} in the project\'s group', async ({ world }, title: string, description: string) => {

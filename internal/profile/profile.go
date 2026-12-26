@@ -177,6 +177,8 @@ type Profile struct {
 	// document and origin no longer distinguish once two levels both
 	// touch the same agent type.
 	levels []chainLevel
+	// rootItems is the types of items as the built-in root alone declares them.
+	rootItems map[string]*ItemType
 
 	// origin maps a document entry that [recordOrigin] tracks — a
 	// top-level scalar, "agents.NAME", "resources.NAME", "task_types.NAME",
@@ -701,6 +703,13 @@ func parse(data []byte, path string, allowMissingScripts bool, file *Unwritten) 
 	p.merged = merged
 	p.origin = origin
 	p.levels = chain
+	var rootLevel struct {
+		Items map[string]*ItemType `yaml:"items"`
+	}
+	if err := root.node.Decode(&rootLevel); err != nil {
+		return nil, fmt.Errorf("built-in root profile: %w", err)
+	}
+	p.rootItems = rootLevel.Items
 	p.chain = make([]string, len(chain))
 	for i, l := range chain {
 		p.chain[i] = l.path

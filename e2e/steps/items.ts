@@ -67,7 +67,7 @@ async function needsYou(world: World): Promise<string> {
 }
 
 // noteItem notes the sequence of the item that the latest open made.
-async function noteItem(world: World, task: string): Promise<void> {
+export async function noteItem(world: World, task: string): Promise<void> {
   const opened = (await world.project.history(task)).filter((e) => e.type.endsWith('item.opened'));
   world.noted.set('item', opened.at(-1)!.sequence);
 }

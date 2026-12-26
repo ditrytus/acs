@@ -29,6 +29,7 @@ const (
 	TypeTaskAssumptionWithdrawn = "task.assumption-withdrawn"
 	TypeItemOpened              = "item.opened"
 	TypeItemClosed              = "item.closed"
+	TypeItemDelivered           = "item.delivered"
 	TypeApprovalGiven           = "approval.given"
 	TypeCheckRan                = "check.ran"
 	TypeActionRan               = "action.ran"
@@ -1201,7 +1202,7 @@ func (s *State) fold(e eventlog.Event) error {
 			t.priorityTouched = true
 		}
 		t.record(e)
-	case TypeItemOpened, TypeItemClosed:
+	case TypeItemOpened, TypeItemClosed, TypeItemDelivered:
 		if err := s.applyItem(e); err != nil {
 			return err
 		}

@@ -500,8 +500,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // caller's own last move, not something for caller to wake up to.
 //
 // Waking: a task moved; a question asked or answered; an item closed with an
-// outcome that objects to it, such as the rejection of an assumption; a task
-// created;
+// outcome that objects to it, such as the rejection of an assumption; the
+// first failed delivery of a pointer; a task created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
 // action.ran of agent.spawn whose result is bare "found" — agent.spawn
@@ -516,8 +516,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
-// hand), task.linked, item.opened, any other item.closed, a prompt
-// acknowledgement, approval.given, a task.edited that changes only the
+// hand), task.linked, item.opened, any other item.closed, an item.delivered
+// that is not a first failure, a prompt acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
 func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool, error) {
@@ -532,6 +532,8 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 		return true, nil
 	case TypeItemClosed:
 		return p.objects(s, e), nil
+	case TypeItemDelivered:
+		return firstFailure(s, e), nil
 	case TypeSessionEnded:
 		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive), nil
 	case TypeCheckRan:

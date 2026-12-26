@@ -76,6 +76,7 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	TypeTaskAssumptionWithdrawn: {needsSubject: true},
 	TypeItemOpened:              {needsSubject: true},
 	TypeItemClosed:              {needsSubject: true},
+	TypeItemDelivered:           {needsSubject: true},
 	TypeApprovalGiven:           {needsSubject: true},
 	TypeCheckRan:                {needsSubject: true},
 	TypeActionRan:               {needsSubject: true},

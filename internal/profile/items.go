@@ -190,6 +190,20 @@ type ItemOutcome struct {
 	// Done is the word for an item that this outcome closed. The name of the
 	// outcome is the word when Done is empty.
 	Done string `yaml:"done"`
+	// Route names who gets a pointer when the outcome closes an item.
+	Route []ItemRoute `yaml:"route"`
+}
+
+// An ItemRoute is one recipient of the pointer to a closed item. To and Else
+// are each an agent type, [ActorOpener] or [ActorOwner]. The engine uses Else
+// when it cannot reach To: an agent type of the scope task that has no session
+// on the task and does not own its status. It uses the coordinator when it can
+// reach neither. An agent type of the scope project is always reached.
+type ItemRoute struct {
+	To   string `yaml:"to"`
+	Else string `yaml:"else"`
+	// Say is a sentence that the pointer carries.
+	Say string `yaml:"say"`
 }
 
 // ItemShow says how an item of a type is drawn.
@@ -302,6 +316,53 @@ func (p *Profile) hasStatus(name string) bool {
 	return false
 }
 
+// rootRoute is the route that the built-in root gives the outcome.
+func (p *Profile) rootRoute(typ, outcome string) []ItemRoute {
+	if t := p.rootItems[typ]; t != nil {
+		return t.Outcomes[outcome].Route
+	}
+	return nil
+}
+
+// validateRoute checks the route of one outcome. An entry that is one of
+// builtin, the route of the built-in root, may have an else that the profile
+// does not have, because the root cannot know which agent types a project has.
+func (p *Profile) validateRoute(add func(string, ...any), where string, route, builtin []ItemRoute) {
+	known := func(word string) bool {
+		_, ok := p.Agents[word]
+		return ok || word == ActorOpener || word == ActorOwner
+	}
+	seen := map[string]bool{}
+	for _, r := range route {
+		switch {
+		case r.To == "":
+			add("%s: an entry has no to", where)
+		case !known(r.To):
+			add("%s: to %q is not an agent type, opener or owner", where, r.To)
+		case seen[r.To]:
+			add("%s: to %q is there twice", where, r.To)
+		}
+		seen[r.To] = true
+		if !oneLine(r.Say) {
+			add("%s: say %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, r.Say)
+		}
+		if r.Else != "" && !known(r.Else) && !slices.Contains(builtin, r) {
+			add("%s: else %q is not an agent type, opener or owner", where, r.Else)
+		}
+	}
+}
+
+// keys are what a backend types as a key and not as text: the characters
+// themselves, and the two characters that name one of them.
+var keys = []string{"\n", "\r", "\t", `\n`, `\r`, `\t`}
+
+// oneLine reports whether text, without the space around it, can be typed into
+// a session as one prompt.
+func oneLine(text string) bool {
+	text = strings.TrimSpace(text)
+	return !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(text, k) })
+}
+
 // validateItems checks the item types and the legacy map.
 func (p *Profile) validateItems() []error {
 	var errs []error
@@ -406,6 +467,10 @@ func (p *Profile) validateItems() []error {
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
 			names(where, name, o.Command, o.Flag)
+			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
+			if !oneLine(o.Done) {
+				add("%s: done %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, o.Done)
+			}
 			if o.Note != "" && o.Note != ItemNoteRequired {
 				add("%s: note %q is not known (known: %s)", where, o.Note, ItemNoteRequired)
 			}

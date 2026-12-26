@@ -17,6 +17,7 @@ func init() {
 	eventlog.RegisterData[TaskEdited](TypeTaskEdited)
 	eventlog.RegisterData[ItemOpened](TypeItemOpened)
 	eventlog.RegisterData[ItemClosed](TypeItemClosed)
+	eventlog.RegisterData[ItemDelivered](TypeItemDelivered)
 	eventlog.RegisterData[TaskAssumed](TypeTaskAssumed)
 	eventlog.RegisterData[TaskAssumptionAcked](TypeTaskAssumptionAcked)
 	eventlog.RegisterData[TaskAssumptionRejected](TypeTaskAssumptionRejected)
