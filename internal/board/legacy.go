@@ -36,7 +36,7 @@ func translate(e eventlog.Event, legacy map[string]string) ([]eventlog.Event, er
 		if err := e.DecodeData(&d); err != nil {
 			return nil, err
 		}
-		return one(TypeItemOpened, &ItemOpened{Type: typ, Args: map[string]string{itemTextArg: d.Text}})
+		return one(TypeItemOpened, &ItemOpened{Type: typ, Args: map[string]string{profile.ItemTextArg: d.Text}})
 	case TypeTaskAssumptionAcked:
 		var d TaskAssumptionAcked
 		if err := e.DecodeData(&d); err != nil {

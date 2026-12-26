@@ -80,10 +80,10 @@ func openItem(dir, id, typ, file string, words []string, values itemArgs, hold b
 		if err != nil {
 			return err
 		}
-		if _, dup := values["text"]; dup {
+		if _, dup := values[profile.ItemTextArg]; dup {
 			return errors.New("give TEXT or --arg text=VALUE, not both")
 		}
-		values["text"] = text
+		values[profile.ItemTextArg] = text
 	}
 	p, who, err := loadWithIdentity(dir)
 	if err != nil {

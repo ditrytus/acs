@@ -23,7 +23,7 @@ func TestItemLinesHoldsWhatARoleMayDo(t *testing.T) {
 			Outcomes: map[string]ItemOutcome{
 				"drop": {Restrict: Actors{ActorOpener}, Note: ItemNoteRequired, When: "It is wrong."},
 				"seen": {Restrict: Actors{ActorHuman}},
-				"sort": {Restrict: Actors{"tester"}, Command: "sort"},
+				"sort": {Restrict: Actors{"tester"}, Command: "sort", Roles: map[string]string{"tester": "Sort it last.", "developer": "Never."}},
 			},
 		}
 	}
@@ -33,8 +33,8 @@ func TestItemLinesHoldsWhatARoleMayDo(t *testing.T) {
 		"  TEXT: What.",
 		"  Open it.",
 	}
-	dropped := []string{"  Close: acs item close ID SEQ drop NOTE", "    It is wrong."}
-	sorted := []string{"  Close: acs sort ID [SEQ...]"}
+	dropped := []string{"  Close: acs item close ID ITEM drop NOTE", "    It is wrong."}
+	sorted := []string{"  Close: acs sort ID [SEQ...] | ID SEQ NOTE", "    Sort it last."}
 	join := func(parts ...[]string) string {
 		var lines []string
 		for _, part := range parts {
@@ -54,6 +54,8 @@ func TestItemLinesHoldsWhatARoleMayDo(t *testing.T) {
 		{Actors{ActorProject}, "developer", ""},
 		{Actors{"developer"}, "tester", join(sorted)},
 		{Actors{ActorHuman}, "developer", ""},
+		{Actors{ActorHuman}, "", join(opened, []string{"  For developer: Say why."}, dropped,
+			[]string{"  Close: acs item close ID ITEM seen [NOTE]", "  Close: acs sort ID [SEQ...] | ID SEQ NOTE", "    For developer: Never.", "    For tester: Sort it last."})},
 	} {
 		p.Items = map[string]*ItemType{"remark": typ(tc.open)}
 		if got := strings.Join(p.ItemLines("remark", tc.role), "\n"); got != tc.want {
@@ -62,22 +64,25 @@ func TestItemLinesHoldsWhatARoleMayDo(t *testing.T) {
 	}
 }
 
-func TestValidateItemsLimitsTheWordsOfTheProse(t *testing.T) {
+func TestLongItemProseLimitsTheWords(t *testing.T) {
 	t.Parallel()
 	words := func(n int) string { return strings.Repeat("word ", n) }
-	validate := func(n int) error {
-		p := &Profile{Agents: map[string]Agent{"developer": {}}, Items: map[string]*ItemType{"remark": {
+	typed := func(n int) *Profile {
+		return &Profile{Agents: map[string]Agent{"developer": {}}, Items: map[string]*ItemType{"remark": {
 			Open: ItemOpen{Restrict: Actors{ActorAny}, When: words(n), Roles: map[string]string{"developer": words(n)}},
 			Outcomes: map[string]ItemOutcome{
 				"seen": {Restrict: Actors{ActorHuman}, When: words(n), Roles: map[string]string{"developer": words(n)}},
 			},
 		}}}
-		return errors.Join(p.validateItems()...)
 	}
-	if err := validate(ItemProseWordLimit); err != nil {
+	if err := typed(ItemProseWordLimit).LongItemProse(); err != nil {
 		t.Errorf("%d words: %v, want none", ItemProseWordLimit, err)
 	}
-	err := validate(ItemProseWordLimit + 1)
+	long := typed(ItemProseWordLimit + 1)
+	if err := errors.Join(long.validateItems()...); err != nil {
+		t.Errorf("validateItems = %v: a long sentence must not stop the load of a profile", err)
+	}
+	err := long.LongItemProse()
 	if err == nil {
 		t.Fatal("41 words pass")
 	}

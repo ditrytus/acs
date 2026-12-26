@@ -83,9 +83,9 @@ func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 	chooses := typ.Open.Hold == profile.ItemHoldOpener
 	others := false
 	for name := range typ.Args {
-		others = others || name != "text"
+		others = others || name != profile.ItemTextArg
 	}
-	text, hasText := typ.Args["text"]
+	text, hasText := typ.Args[profile.ItemTextArg]
 	c := command{
 		name:    short.Name,
 		args:    typ.OpenUsage(true),
@@ -130,23 +130,14 @@ func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 	o := typ.Outcomes[short.Outcome]
 	required := o.NoteRequired()
-	one := typ.TakesOne(short.Outcome)
-	var args string
-	switch {
-	case required:
-		args = "ID SEQ [--file F] NOTE"
-	case one:
-		args = "ID SEQ [--file F] [NOTE]"
-	default:
-		args = "ID [SEQ...] | ID SEQ [--file F] NOTE"
-	}
+	one := typ.ClosesOne(short.Outcome)
 	done := o.Done
 	if done == "" {
 		done = short.Outcome
 	}
 	c := command{
 		name:    short.Name,
-		args:    args,
+		args:    typ.CloseUsage(short.Outcome, true),
 		summary: fmt.Sprintf("Close an item of the type %s with the outcome %s (%s)", short.Type, short.Outcome, strings.Join(o.Restrict, ", ")),
 	}
 	usageError := errors.New("usage: acs " + c.name + " " + c.args)

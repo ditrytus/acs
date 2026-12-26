@@ -1431,7 +1431,7 @@ func checkProfileFile(path string) error {
 	warnLegacyTransitions(prof, path)
 	warnUnsupportedCompactAt(prof)
 	warnUnsupportedQuestionsWindow(prof)
-	return errors.Join(reportProseTemplates(board.ParseProseTemplates(prof)), reportMissingScripts(prof.MissingScripts(nil)), checkProseMoves(prof))
+	return errors.Join(prof.LongItemProse(), reportProseTemplates(board.ParseProseTemplates(prof)), reportMissingScripts(prof.MissingScripts(nil)), checkProseMoves(prof))
 }
 
 // checkProject validates the project found from dir: its profile, and its
@@ -1478,9 +1478,9 @@ func checkProject(dir string) error {
 		fmt.Println(m)
 	}
 	if len(missing) > 0 {
-		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), pushErr, savedErr, templates, scripts)
+		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), p.Profile.LongItemProse(), pushErr, savedErr, templates, scripts)
 	}
-	return errors.Join(pushErr, savedErr, templates, scripts, checkProseMoves(p.Profile))
+	return errors.Join(p.Profile.LongItemProse(), pushErr, savedErr, templates, scripts, checkProseMoves(p.Profile))
 }
 
 // checkCheckpointPush reports the failed last push of a checkpoint, and a

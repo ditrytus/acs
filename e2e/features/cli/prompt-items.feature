@@ -25,6 +25,7 @@ Feature: a role's prompt says which items it may open and close
     Given a fixture profile whose assumption has a when of 41 words
     When the human checks the project
     Then the check fails and names the type "assumption" and the limit of 40 words
+    And the human can still list the tasks
 
   @slow
   Scenario: a changed when makes a prompt stale
