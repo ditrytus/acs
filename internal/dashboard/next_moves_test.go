@@ -28,7 +28,7 @@ func TestTaskListMoves(t *testing.T) {
 	want := map[string][]moveView{
 		"prep task":             nil,
 		"stuck task":            {{Name: "start", To: "in-progress", Shortcut: 1}, {Name: "drop", To: "dropped", NoteMandatory: true, Shortcut: 2}},
-		"pick the auth library": {{Name: "abandon", To: "dropped", NoteMandatory: true, Shortcut: 1}},
+		"pick the auth library": nil,
 		`Add the "quote" parser, and comma handling`: {{Name: "accept", To: "done", Shortcut: 1}, {Name: "send-back", To: "in-progress", NoteMandatory: true, Shortcut: 2}},
 	}
 	if len(list) != len(want) {

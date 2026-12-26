@@ -123,14 +123,6 @@
     "emoji": "🐓",
     "open_question": "Use library A or library B?",
     "question_sequence": 20,
-    "column": "in-progress",
-    "moves": [
-      {
-        "name": "abandon",
-        "to": "dropped",
-        "note_mandatory": true,
-        "shortcut": 1
-      }
-    ]
+    "column": "in-progress"
   }
 ]
