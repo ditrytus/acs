@@ -178,8 +178,8 @@ func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition
 	if err != nil {
 		return ActionRan{Action: name, Duration: elapsed(start), Error: tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)}, nil, err
 	}
-	if p.actionDelay > 0 {
-		time.Sleep(p.actionDelay)
+	if p.onAction != nil {
+		p.onAction()
 	}
 	r, extra, err := run(a, t, tr)
 	r.Action = name

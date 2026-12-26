@@ -93,6 +93,13 @@ Feature: acs check reads what a profile names
     Then the note is in the log before the move
     And "First" is done
 
+  Scenario: a note is written while the action of a move runs
+    Given a task "First" whose move to done runs an action that takes 2 seconds
+    When the coordinator moves "First" to done
+    And the coordinator writes a note on "First" while the action runs
+    Then the note is in the log before the move
+    And "First" is done
+
   Scenario: an interrupted move stops its check
     Given a task "First" whose hand-over runs a check that takes a minute
     When the developer hands "First" over and interrupts the command during the check
