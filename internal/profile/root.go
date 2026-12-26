@@ -165,7 +165,7 @@ func builtinRootLevel() (chainLevel, error) {
 }
 
 // RootRules returns the root's rules: the sentence on ending processes and
-// the three ownership rules, the root's own prose for part (3) of a composed
+// the three ownership rules, the root's own prose for part (4) of a composed
 // prompt, from [rootFS]'s rules.md. It
 // applies only to the coordinator; see [Profile.AgentKind].
 func RootRules() (string, error) {

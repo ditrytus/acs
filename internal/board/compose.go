@@ -12,10 +12,11 @@ import (
 	"github.com/ditrytus/acs/internal/promptkind"
 )
 
-// A Composed prompt is the full prose ACS builds for one role, from four
+// A Composed prompt is the full prose ACS builds for one role, from five
 // kinds of text, root to leaf: what the agent is
 // ([profile.Profile.AgentProse]), the harness section
-// ([harness.Harness.PromptSection]), the root rules (the
+// ([harness.Harness.PromptSection]), the types of items that the role may open
+// and close ([profile.Profile.ItemsPrompt]), the root rules (the
 // coordinator only, [profile.RootRules]), and one generated entry per
 // status the role's prompt covers ([profile.Profile.RoleStatuses],
 // [profile.Profile.StatusEntry]), each carrying its own (status, role)
@@ -30,7 +31,7 @@ type Composed struct {
 // non-empty, into a [Composed.Text]. [Project.CheckStalePrompt]'s notice
 // compares whole prompts by hash; `acs prompt --diff` compares the parts of
 // two composed prompts by name instead, so that it can name which one
-// changed. Name is "what you are", "harness", "rules" (the coordinator
+// changed. Name is "what you are", "harness", "items", "rules" (the coordinator
 // only), or "STATUS (WORKFLOW)" for a generated entry, the same text
 // [profile.Profile.StatusEntry]'s own heading uses.
 type ComposedPart struct {
@@ -213,6 +214,7 @@ func (p *Project) buildParts(role string, refs []profile.StatusRef, facts taskFa
 	}
 	addPart("what you are", whatYouAre)
 	addPart("harness", harnessSection)
+	addPart("items", p.Profile.ItemsPrompt(role))
 
 	if kind == promptkind.Coordinator {
 		rules, err := profile.RootRules()

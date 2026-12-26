@@ -220,7 +220,7 @@ func TestTheFirstCloseOfAnAssumptionWins(t *testing.T) {
 // oldItem is the item that an assumption of the developer in an old log folds
 // to.
 func oldItem(seq int, text, outcome, closedBy, note string) Item {
-	return Item{Seq: seq, Type: assumptionType, Actor: "developer", Args: map[string]string{itemTextArg: text}, Status: "new", Outcome: outcome, ClosedBy: closedBy, Note: note}
+	return Item{Seq: seq, Type: assumptionType, Actor: "developer", Args: map[string]string{profile.ItemTextArg: text}, Status: "new", Outcome: outcome, ClosedBy: closedBy, Note: note}
 }
 
 func checkFoldedAssumptions(t *testing.T, log string, want []Item) {

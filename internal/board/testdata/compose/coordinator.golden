@@ -167,6 +167,20 @@ it: a pointer to what changed, never the content. To keep an `acs wait`
 armed, run it with `run_in_background: true`; it then outlives one tool call
 and keeps running while you do other work.
 
+## Items
+
+An item is open on a task until an outcome closes it.
+
+### assumption
+
+```
+acs assume ID TEXT
+  TEXT: What you chose, and why it is safe.
+  You made a choice that the task does not state and that is cheap to change. Record it and go on.
+  Close: acs withdraw ID SEQ NOTE
+    The default no longer holds.
+```
+
 Never end processes by name or pattern (`pkill`, `killall`, `kill` with
 `pgrep`); end only a process that you started, by the id you recorded.
 

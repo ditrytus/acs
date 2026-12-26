@@ -30,6 +30,9 @@ const (
 const (
 	// ItemArgText is the kind of an argument that holds text.
 	ItemArgText = "text"
+	// ItemTextArg is the name of the argument that holds the text of an item,
+	// which the commands of a type take as their TEXT.
+	ItemTextArg = "text"
 	// ItemResponseNone means that the close of an item gives no answer.
 	ItemResponseNone = "none"
 	// ItemResponseText means that the close of an item gives an answer as text.
