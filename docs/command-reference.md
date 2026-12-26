@@ -691,7 +691,7 @@ caller. `--note` records a note with the move. `--force`, human only,
 skips the conditions and the checks of the move, and each
 [hold](profile-reference.md#holds) of an open item. A move into a status of
 the category `done`, forced or not, withdraws each open
-[item](concepts.md#items) of the task. The actions of the
+[item](concepts.md#items) that holds the task; each other item stays open. The actions of the
 transition run, and an action that fails refuses the move. See
 [Transitions](concepts.md#transitions).
 

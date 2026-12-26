@@ -38,8 +38,8 @@ const (
 	ItemNoteRequired = "required"
 	// ItemHoldOpener means that the opener of an item says if the item holds.
 	ItemHoldOpener = "opener"
-	// ItemOutcomeWithdraw is the outcome that closes each open item of a task
-	// that enters a done status.
+	// ItemOutcomeWithdraw is the outcome that closes each open item that holds a
+	// task, when the task enters a done status.
 	ItemOutcomeWithdraw = "withdraw"
 	// holdCurrent is the set of a hold that is the status of the task at the
 	// time the item was opened.
