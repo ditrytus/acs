@@ -276,9 +276,18 @@ it on the moves that drop, park or block a task. `acs ask`, `acs answer` and the
 return from an [interrupt](concepts.md#interrupts) are not transitions, and no
 item holds them.
 
-A move into a status of the category `done` closes each open item of the task,
-of each type, with the outcome `withdraw`. A type need not declare that
+A move into a status of the category `done` closes, with the outcome
+`withdraw`, each open item that holds the task: its type has `holds`, and with
+`open: {hold: opener}` it was opened with the hold. A type need not declare that
 outcome: its item then shows as withdrawn.
+
+Each other open item stays open on the finished task, and its outcomes work as
+before. A final status can have no owner, and then
+nobody can choose an outcome for `owner`. Give a type that can outlive its task
+an outcome that the human can choose.
+
+An item whose type the profile no longer has also stays open. It has no card,
+and only a human can close it, with `acs item close`.
 
 `acs item help` prints `when` and `roles`; nothing else reads them yet.
 
@@ -346,7 +355,7 @@ Read the note. Read acs show DEMO-1`. The note of the close stays on the board.
 | An agent type of the scope `project` | Types the pointer into its live session of the project. With none, the delivery fails. |
 
 The command that closes the item delivers the pointer. The withdrawal that a move to a `done`
-status makes for each open item gives no pointer. The log holds each
+status makes for each open item that holds the task gives no pointer. The log holds each
 attempt as `item.delivered`. A failed attempt stays in `acs show` as
 `not delivered`, and each pass of `acs poll`, `acs relay` or `acs wait --poll`
 tries it again until it succeeds or the task is final. The first failed attempt

@@ -103,6 +103,22 @@ Feature: an item is what is open on a task
     When the human asks acs for its command list
     Then the list names "assume", "ack", "reject" and "withdraw" as commands of the profile
 
+  Scenario: an assumption outlives the finish of its task
+    Given a task "First" in rollout with an open assumption
+    When the coordinator finishes "First"
+    Then "First" is in done
+    And the item is open
+    And Needs you lists "First" with "the port is free"
+    And the human can reject the assumption
+
+  Scenario: an item whose opener chose no hold outlives a drop
+    Given a fixture profile with an item type "memo" whose opener chooses the hold
+    And a task "First" in in-development
+    When the developer opens an item of the type "memo" on "First" without the hold
+    And the human drops "First"
+    Then "First" is dropped
+    And the item is open
+
   @slow
   Scenario: a rejection reaches the opener
     Given a fixture project with the e2e profile, backend cmux and a fake cmux

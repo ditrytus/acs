@@ -18,9 +18,18 @@ func (e holdError) Error() string { return errors.Join(e.errs...).Error() }
 // Unwrap returns the errors of the refusal.
 func (e holdError) Unwrap() []error { return e.errs }
 
-// held returns a line for each open item of t that holds the move tr. The
-// type of an item is read from the profile now, so a change of the type
-// applies to an item that is open.
+// holds returns the holds of the item i, none when i holds nothing. The type of
+// an item is read from the profile now, so a change of the type applies to an
+// item that is open.
+func (p *Project) holds(i *Item) []profile.Hold {
+	typ := p.Profile.Items[i.Type]
+	if typ == nil || typ.Open.Hold == profile.ItemHoldOpener && !i.Hold {
+		return nil
+	}
+	return typ.Holds
+}
+
+// held returns a line for each open item of t that holds the move tr.
 func (p *Project) held(t *Task, tr profile.Transition) []error {
 	if tr.IgnoresHolds {
 		return nil
@@ -28,11 +37,7 @@ func (p *Project) held(t *Task, tr profile.Transition) []error {
 	w := p.Profile.Workflows[t.Workflow]
 	var errs []error
 	for _, i := range t.OpenItems() {
-		typ := p.Profile.Items[i.Type]
-		if typ == nil || typ.Open.Hold == profile.ItemHoldOpener && !i.Hold {
-			continue
-		}
-		for _, h := range typ.Holds {
+		for _, h := range p.holds(i) {
 			if h.Leave != nil && tr.From != tr.To && h.Leave.Has(w, tr.From, i.Status) ||
 				h.Enter != nil && !h.Enter.Has(w, tr.From, i.Status) && h.Enter.Has(w, tr.To, i.Status) {
 				errs = append(errs, fmt.Errorf("held by the open item %s #%d: %s", i.Type, i.Seq, strings.ReplaceAll(i.Text(), "\n", " ")))
@@ -43,11 +48,14 @@ func (p *Project) held(t *Task, tr profile.Transition) []error {
 	return errs
 }
 
-// withdrawals are the events that close each open item of t, because t enters
-// the done status to.
+// withdrawals are the events that close each open item of t that holds it,
+// because t enters the done status to. An item that holds nothing stays open.
 func (p *Project) withdrawals(t *Task, to string) ([]eventlog.Event, error) {
 	var out []eventlog.Event
 	for _, i := range t.OpenItems() {
+		if len(p.holds(i)) == 0 {
+			continue
+		}
 		e, err := p.event(Actor{Name: profile.ActorSystem}, TypeItemClosed, t.ID, ItemClosed{
 			Item: i.Seq, Outcome: profile.ItemOutcomeWithdraw, Note: fmt.Sprintf("the task reached %s", to),
 		})

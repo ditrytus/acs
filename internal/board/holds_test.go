@@ -115,7 +115,7 @@ func TestAHoldThatTheTypeLosesAppliesNoMore(t *testing.T) {
 	}
 }
 
-func TestAMoveIntoADoneStatusWithdrawsTheOpenItems(t *testing.T) {
+func TestAMoveIntoADoneStatusWithdrawsOnlyTheItemsThatHold(t *testing.T) {
 	t.Parallel()
 	p, id, item := stopProject(t, leaveCurrent)
 	if err := assumeTask(p, developer, id, id, "a default"); err != nil {
@@ -125,8 +125,8 @@ func TestAMoveIntoADoneStatusWithdrawsTheOpenItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := taskState(t, p, id)
-	if open := task.OpenItems(); len(open) != 0 {
-		t.Errorf("open items = %d, want none", len(open))
+	if open := task.OpenItems(); len(open) != 1 || open[0].Type != assumptionType {
+		t.Errorf("open items = %d, want the assumption only", len(open))
 	}
 	if got := p.ItemState(task.Item(item)); got != "withdrawn" {
 		t.Errorf("state = %q, want withdrawn", got)

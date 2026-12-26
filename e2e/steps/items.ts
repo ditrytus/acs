@@ -160,6 +160,26 @@ Given('a task {string} in {word} with an open item of the type {string}', async 
   await noteItem(world, world.current);
 });
 
+Given('a task {string} in rollout with an open assumption', async ({ world }, title: string) => {
+  const task = await world.project.createTask(title, { type: 'ops' });
+  world.remember(title, task);
+  await world.project.acsAs('coordinator', task, 'move', task, 'rollout');
+  await world.project.acs('assume', task, firstText);
+  await noteItem(world, task);
+});
+
+Then('the item is open', async ({ world }) => {
+  const listed = (await world.project.acs('item', 'list', world.current)).stdout;
+  expect(listed).toContain(`#${world.noted.get('item')}`);
+});
+
+Then('the human can reject the assumption', async ({ world }) => {
+  await world.project.acs('reject', world.current, world.noted.get('item')!, 'it is not');
+  const shown = (await world.project.acs('show', world.current, '--history-full')).stdout;
+  expect(shown.split('\n').find((line) => line.includes(firstText))).toContain('(rejected)');
+  expect(await needsYou(world)).not.toContain(firstText);
+});
+
 Given('the profile no longer declares {string}', async ({ world }, type: string) => {
   await world.project.replaceInProfile(remarkType(type), '');
 });
