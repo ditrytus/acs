@@ -306,6 +306,10 @@ profile gives that type the commands `assume`, `ack`, `reject` and `withdraw`.
 A profile [names the commands](profile-reference.md#commands-of-a-profile) of
 its types.
 
+An outcome can have a [route](profile-reference.md#route): when it closes an
+item, the engine gives a pointer to each role that the route names. The log
+holds each attempt as `item.delivered`.
+
 "Needs you" shows a card for each open item whose type says `show: {card:
 true}` and that the human can close. An open item of a type that the profile
 no longer declares has no card; only a human can close
@@ -330,8 +334,12 @@ A human can also say no. `acs reject ID SEQ NOTE` rejects the open
 assumption `SEQ` and keeps `NOTE`, which is required, as the reason. The
 assumption closes and leaves "Needs you". `acs show` prints "rejected by
 human: NOTE" under it. A rejection works on an open assumption of a task in any
-status, `done` included. It moves nothing and starts nothing: it wakes the coordinator,
-and the coordinator decides what follows. No agent waits on an assumption.
+status, `done` included. It moves nothing. It wakes the coordinator, and the engine gives a
+pointer to the session of the agent type that recorded the assumption, or else
+to the architect, by the [route](profile-reference.md#route) of the outcome.
+The recipient reads the note and decides what follows. For a pointer, the
+engine can resume a dead session or start the owner of the status. No agent
+waits on an assumption.
 
 An agent type can take its own default back. `acs withdraw ID SEQ NOTE` withdraws
 the open assumption `SEQ` and keeps `NOTE`, which is required, as the
@@ -480,6 +488,7 @@ and `acs.event.seq`:
 | `task.noted` | `acs.note` |
 | `item.opened` | `acs.item.type`, `acs.item.text` |
 | `item.closed` | `acs.item` (the ID of the item), `acs.item.outcome`, `acs.note` |
+| `item.delivered` | `acs.item`, `acs.item.role`, `acs.item.result` |
 | `task.assumed` | `acs.assumption` (the text) |
 | `task.assumption-acked` | `acs.assumption` (the sequence numbers) |
 | `task.assumption-rejected` | `acs.assumption` (the sequence number), `acs.note` |

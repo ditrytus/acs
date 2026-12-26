@@ -415,6 +415,12 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			break
 		}
 		return fmt.Sprintf("%s opened %s on **%s**: %s", head, d.Type, e.Subject, cut(cell((&Item{Args: d.Args}).Text())))
+	case TypeItemDelivered:
+		var d ItemDelivered
+		if err := e.DecodeData(&d); err != nil {
+			break
+		}
+		return fmt.Sprintf("%s %s", head, cut(cell(d.describe(e.Subject))))
 	case TypeItemClosed:
 		var d ItemClosed
 		if err := e.DecodeData(&d); err != nil {

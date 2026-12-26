@@ -607,6 +607,11 @@ export class Project {
     return JSON.parse(await readFile(this.cmux!.state, 'utf8'));
   }
 
+  // usesFakeCmux reports whether useFakeCmux ran.
+  usesFakeCmux(): boolean {
+    return this.cmux !== undefined;
+  }
+
   // cmuxCalls are the invocations of cmux so far, each as its arguments.
   async cmuxCalls(): Promise<string[][]> {
     const text = await readFile(this.cmux!.log, 'utf8');
@@ -800,21 +805,6 @@ export class Project {
   // hook, and turn is the harness's ID of the turn that the prompt belongs to.
   recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}, turn?: string): Promise<unknown> {
     return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt, prompt_id: turn }, exported);
-  }
-
-  // confirmWake waits for a message that is typed into a cmux tab, and then
-  // starts the turn of the session of agent on the task that the message
-  // would start. It passes over the first skip sends, and stops when
-  // finished says so.
-  async confirmWake(agent: string, task: string, finished: () => boolean, skip = 0): Promise<void> {
-    while (!finished()) {
-      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send').slice(skip);
-      if (sends.length > 0) {
-        await this.recordTurnStart(agent, task, sends[0].at(-1)!);
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
   }
 
   // confirmStart waits until the board records a spawn with a sequence number

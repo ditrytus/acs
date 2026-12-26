@@ -25,7 +25,12 @@ items:
     show: {card: true}
     outcomes:
       acknowledge: {command: ack, restrict: human, done: acknowledged}
-      reject:      {command: reject, restrict: human, note: required, done: rejected}
+      reject:
+        command: reject
+        restrict: human
+        note: required
+        done: rejected
+        route: [{to: opener, else: architect, say: "The human rejected this default. Read the note."}]
       withdraw:    {command: withdraw, restrict: [opener, human], note: required, when: The default no longer holds., done: withdrawn}
 
 # The shell commands that no agent session runs. A project removes an entry

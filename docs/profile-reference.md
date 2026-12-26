@@ -220,7 +220,8 @@ An outcome has `restrict` (required), `note: required` when the close needs a
 note, `when` and `roles` as for `open`, `command` (see
 [Commands](#commands-of-a-profile)), and `done`, the word for an item that this
 outcome closed (default: the name of the outcome, and `withdrawn` for
-`withdraw`).
+`withdraw`). `route` names who gets a pointer when the outcome closes an item;
+see [Route](#route).
 
 `restrict` is one name or a list. A name is an agent type, `human`, `any`,
 `opener` (the agent type that opened the item, from a session on its task or
@@ -312,6 +313,50 @@ later version of acs with a new command can refuse a profile that loaded before.
 `acs edit`. acs does not do it yet: a profile that names one is refused as not
 implemented, and a name
 that acs already has as a flag is refused with that reason.
+
+### Route
+
+`route:` is a list of entries. The engine gives each entry one pointer when
+the outcome closes an item. The built-in root routes `reject` of an
+assumption to its opener:
+
+```yaml
+reject:
+  restrict: human
+  note: required
+  route: [{to: opener, else: architect, say: "The human rejected this default. Read the note."}]
+```
+
+| Key | Meaning |
+|---|---|
+| `to` | Required. An agent type, `opener` (the agent type that opened the item) or `owner` (the owner of the task's status). One `to` cannot be there twice. |
+| `else` | The same names as `to`. It gets the pointer when the engine cannot reach `to`: an agent type of the scope `task` that has no session on the task and does not own its status, or whose session is dead on a final task. With no `else`, or when the engine cannot reach `else` either, the coordinator gets it. An agent type of the scope `project` is always reached: with no live session, the delivery fails. |
+| `say` | A sentence that the pointer carries. It is one line: `acs check` refuses a line break, a tab, and a backslash followed by `n`, `r` or `t`, because the terminal reads each of them as a key. The same holds for `done`. |
+
+The pointer names the task, the item, the outcome and the `say` sentence, for
+example `DEMO-1: assumption #12 rejected: The human rejected this default.
+Read the note. Read acs show DEMO-1`. The note of the close stays on the board.
+
+| The recipient | What the engine does |
+|---|---|
+| An agent type with a live session on the task | Types the pointer into the session. |
+| An agent type whose session on the task is dead | Resumes the session with the pointer. A final task gets no resume: `else` is used. |
+| The owner of the task's status, with no session | Starts the session, with the pointer in its first message. |
+| Another agent type with no session on the task | Uses `else`, and then the coordinator. |
+| An agent type of the scope `project` | Types the pointer into its live session of the project. With none, the delivery fails. |
+
+The command that closes the item delivers the pointer. The withdrawal that a move to a `done`
+status makes for each open item gives no pointer. The log holds each
+attempt as `item.delivered`. A failed attempt stays in `acs show` as
+`not delivered`, and each pass of `acs poll`, `acs relay` or `acs wait --poll`
+tries it again until it succeeds or the task is final. The first failed attempt
+wakes the coordinator. With `ACS_BACKEND=none` there is no session, and a close
+owes no pointer.
+
+`acs check` refuses a `to` or an `else` that is not an agent type, `opener` or
+`owner`. One exception: a profile with no architect keeps the root's route.
+There the coordinator gets the pointer when the engine cannot reach the
+opener.
 
 ## Legacy
 

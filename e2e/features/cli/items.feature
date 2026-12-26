@@ -102,3 +102,41 @@ Feature: an item is what is open on a task
     Given a fixture project with the e2e profile
     When the human asks acs for its command list
     Then the list names "assume", "ack", "reject" and "withdraw" as commands of the profile
+
+  @slow
+  Scenario: a rejection reaches the opener
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    And a task "First" in in-development with a developer session that is alive
+    And the developer recorded an assumption on "First"
+    And a coordinator session that is alive
+    When the human rejects that assumption with the note "use the other port"
+    Then the developer's session is sent a pointer that names "First", the item and the outcome
+    And the coordinator's session is sent nothing
+
+  @slow
+  Scenario: with no opener the architect is told
+    Given a task "First" in human-review with an assumption by a developer whose session is closed
+    When the human rejects that assumption with the note "use the other port"
+    Then the architect's session is sent the pointer
+
+  @slow
+  Scenario: a failed delivery is repeated
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    And a task "First" in in-development with a developer session that is alive
+    And the developer recorded an assumption on "First"
+    And the fake cmux will fail the next send
+    When the human rejects that assumption with the note "use the other port"
+    Then acs show of "First" lists the pointer as not delivered
+    When the board is polled
+    Then the developer's session is sent the pointer
+    And acs show of "First" lists nothing as not delivered
+
+  Scenario: a route names a role of the profile
+    Given a fixture profile with an outcome that routes to the role "auditor", which the profile does not have
+    When the human checks the project
+    Then the check fails and names the outcome and the role
+
+  Scenario: a say with a line break does not split the pointer
+    Given a fixture profile with an outcome whose say has two lines
+    When the human checks the project
+    Then the check fails and names the outcome and the say

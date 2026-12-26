@@ -43,6 +43,9 @@ func TestDescribeInTask(t *testing.T) {
 		{"a turn with an error", TypeSessionStopped, "T-1", "developer", "", SessionStopped{Reason: StopError}, "turn ended with an error"},
 		{"an interrupted turn", TypeSessionStopped, "T-1", "developer", "", SessionStopped{Reason: StopInterrupted}, "turn was interrupted"},
 		{"a human with a session", TypeTaskNoted, "T-1", "human", "0123456789abcdef", TaskNoted{Text: "hello"}, "noted: hello"},
+		{"a delivery", TypeItemDelivered, "T-1", "system", "", ItemDelivered{Item: 7, Role: "developer", Result: resultDelivered}, "delivered the pointer to #7 to the developer"},
+		{"a skipped delivery", TypeItemDelivered, "T-1", "system", "", ItemDelivered{Item: 7, To: "opener", Result: resultSkipped + "gone"}, "sent no pointer to #7 to the opener (gone)"},
+		{"a failed delivery", TypeItemDelivered, "T-1", "system", "", ItemDelivered{Item: 7, Role: "developer", Result: "no window"}, "could not deliver the pointer to #7 to the developer: no window"},
 		{"no subject", TypeSessionStarted, "", "coordinator", "", SessionStarted{}, "started a session for the project"},
 	}
 	for _, c := range cases {

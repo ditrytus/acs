@@ -6,6 +6,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import { confirmingPointers } from './pointers.ts';
 
 // The least interval that acs wait --poll accepts.
 const interval = 30_000;
@@ -50,7 +51,7 @@ When('the board is polled', async ({ world }) => {
     await expect.poll(() => probeRuns(world, slow)).toBe(1);
     return;
   }
-  await poll.outcome;
+  await (world.project.usesFakeCmux() ? confirmingPointers(world, () => poll.outcome) : poll.outcome);
   poll.tookMs = Date.now() - started;
 });
 
