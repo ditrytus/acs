@@ -557,11 +557,3 @@ Feature: the new dashboard opens a task's detail beside the list
     Then the detail has no card of "Port 8080"
     And the row of "First" has no orange edge and no chip of a need
     And the Notes tab shows the assumption "Port 8080" as withdrawn, with "the plan changed", and no button to acknowledge or reject it
-
-  Scenario: the detail says in its history that the return waits
-    Given a limit that is full
-    And a task "First" whose question was answered and whose return waits
-    And the new dashboard is open
-    When the human opens the detail of "First" on its History tab
-    Then the history has a line that says that the return waits, with the reason
-    And the detail has no card for the question

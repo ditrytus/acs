@@ -51,15 +51,15 @@ Feature: Traces from the board
     Then the receiver got a span named turn whose parent is the developer span of the task
     And the turn starts at the turn start and ends at the stop
 
-  Scenario: an interrupt is a span inside the stay it returns to
+  Scenario: a question is a span inside the stay it holds
     Given a task "Asking" in in-development with a developer session
     When the developer asks "Which colour?" on the task
     And the human answers "blue" on the task
     And the human releases the task to review with the CLI as the developer
     And the human runs acs otel once
-    Then the receiver got a span named awaiting-decision whose parent is the in-development span of the task
+    Then the receiver got a span named question whose parent is the in-development span of the task
     And it carries acs.question "Which colour?" and acs.answer "blue"
-    And the in-development span spans from the start to the hand-over, with the interrupt inside it
+    And the in-development span spans from the start to the hand-over, with the question inside it
 
   Scenario: every span of a task names its task
     Given a task "Tagged" in in-development with a developer session
@@ -69,7 +69,7 @@ Feature: Traces from the board
     And the developer's session ends with the reason "logout"
     And the human releases the task to review with the CLI as the developer
     And the human runs acs otel once
-    Then the in-development, developer, turn and awaiting-decision spans of the task each carry acs.task.id the task's id, acs.task.type "feature" and acs.task.workflow "delivery"
+    Then the in-development, developer, turn and question spans of the task each carry acs.task.id the task's id, acs.task.type "feature" and acs.task.workflow "delivery"
     And the receiver got no root span for the task
 
   Scenario: a note and an assumption are events on the stay

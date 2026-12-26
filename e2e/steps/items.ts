@@ -11,7 +11,6 @@ import { appendEvents, created } from './log.ts';
 
 const openText = 'the old default holds';
 const ackedText = 'the old default was fine';
-const logBefore = new WeakMap<World, string>();
 const needs = new WeakMap<World, string>();
 
 const remarkType = (type = 'remark', outcome = 'seen') => `items:
@@ -103,7 +102,7 @@ Given('a board whose log holds an open assumption and an acknowledged assumption
   await world.project.addToProfile('legacy:\n  assumption: assumption\n');
   await oldAssumptions(world, openText, ackedText);
   await appendEvents(world, [{ type: 'task.assumption-acked', subject: 'E-1', actor: 'human', data: { sequences: [Number(world.noted.get('second'))] } }]);
-  logBefore.set(world, await world.project.boardLog());
+  world.noted.set('log', await world.project.boardLog());
 });
 
 When('the human lists what needs them', async ({ world }) => {
@@ -117,9 +116,6 @@ Then('Needs you lists the open assumption and not the acknowledged one', async (
   expect(needs.get(world)).not.toContain(ackedText);
 });
 
-Then('the log file is not changed', async ({ world }) => {
-  expect(await world.project.boardLog()).toBe(logBefore.get(world));
-});
 
 Given('a fixture profile with an item type {string} that any actor opens and the human closes with {string}', async ({ world }, type: string, outcome: string) => {
   await world.project.addToProfile(remarkType(type, outcome));

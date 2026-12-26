@@ -3,7 +3,7 @@ import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { readManualPage } from '../support/ci.ts';
 import { projectEmoji, projectName, type FakeWorkspace } from '../support/project.ts';
-import { confirmingPointers } from './pointers.ts';
+import { confirmingPointers, sentPointers } from './pointers.ts';
 
 // fill puts the task's id and emoji and the project's name into the text of
 // a step.
@@ -87,11 +87,10 @@ Given('a task {string} in in-development with a developer session that is alive'
   await liveSession(world, 'developer');
 });
 
-Given('a task in awaiting-decision whose owner has a live session', async ({ world }) => {
+Given('a task {string} in in-development with a live developer session', async ({ world }, title: string) => {
   await world.project.useFakeCmux();
-  await startTask(world, 'Waiting', [], 'feature');
+  await startTask(world, title, [], 'feature');
   await liveSession(world, 'developer');
-  await world.project.acsAs('developer', world.current, 'ask', world.current, 'Which colour?');
 });
 
 // The answer ends only when the woken session starts a turn, so the step
@@ -122,10 +121,13 @@ Then("the command says the wake of the developer's session failed", async ({ wor
   );
 });
 
-Then("the owner's session is woken by the move", async ({ world }) => {
-  const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
-  expect(sends.map((call) => call.at(-1))).toContain(`${world.current} is now in-development: read acs show ${world.current}`);
-  expect((await world.project.summaries(world.current)).join('\n')).toContain('found and woken');
+Then("the developer's session is sent a pointer", async ({ world }) => {
+  const pointers = await sentPointers(world);
+  expect(pointers.filter((p) => p.agent === 'developer' && /question #\d+ answered/.test(p.text))).toHaveLength(1);
+});
+
+Then('the command says that the pointer to the developer was not delivered', async ({ world }) => {
+  expect(world.noted.get('said')).toMatch(new RegExp(`${world.current}: could not deliver the pointer to #\\d+ to the developer: .*Surface not found`));
 });
 
 Given('a reviewer session on the same task that is alive', async ({ world }) => {

@@ -153,6 +153,7 @@ export interface TaskShown {
   links?: Record<string, string>;
   labels?: Record<string, string>;
   transitions?: { name?: string; to: string; restrict?: string[]; on?: string }[];
+  waits?: { item: number; type: string; mark?: string }[];
 }
 
 // Project is a fixture project in a temporary directory, driven by the

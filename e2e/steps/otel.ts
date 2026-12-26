@@ -221,9 +221,9 @@ Then(
 );
 
 Then(
-  "the in-development, developer, turn and awaiting-decision spans of the task each carry acs.task.id the task's id, acs.task.type {string} and acs.task.workflow {string}",
+  "the in-development, developer, turn and question spans of the task each carry acs.task.id the task's id, acs.task.type {string} and acs.task.workflow {string}",
   async ({ world }, type: string, workflow: string) => {
-    for (const name of ['in-development', 'developer', 'turn', 'awaiting-decision']) {
+    for (const name of ['in-development', 'developer', 'turn', 'question']) {
       expect((await spanNamed(world, name)).attributes, name).toMatchObject({
         'acs.task.id': world.current,
         'acs.task.type': type,
@@ -337,8 +337,8 @@ Then('the turn starts at the turn start and ends at the stop', async ({ world })
   expect(ms(turn.end)).toBe(ms(stopped.time));
 });
 
-Then('the receiver got a span named awaiting-decision whose parent is the in-development span of the task', async ({ world }) => {
-  const interrupt = remember(world, await spanNamed(world, 'awaiting-decision'));
+Then('the receiver got a span named question whose parent is the in-development span of the task', async ({ world }) => {
+  const interrupt = remember(world, await spanNamed(world, 'question'));
   expect(interrupt.parent_id).toBe((await spanNamed(world, 'in-development')).span_id);
 });
 
@@ -346,7 +346,7 @@ Then('it carries acs.question {string} and acs.answer {string}', async ({ world 
   expect(thatSpan(world).attributes).toMatchObject({ 'acs.question': question, 'acs.answer': answer });
 });
 
-Then('the in-development span spans from the start to the hand-over, with the interrupt inside it', async ({ world }) => {
+Then('the in-development span spans from the start to the hand-over, with the question inside it', async ({ world }) => {
   const events = await taskEvents(world);
   const moves = events.filter((e) => e.type === 'task.moved');
   const start = moves.find((m) => m.data!.to === 'in-development')!;

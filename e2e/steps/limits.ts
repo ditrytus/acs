@@ -18,8 +18,6 @@ Given(/^a project whose profile limits the statuses in-development and in-review
   await writeFile(join(world.project.dir, 'profile.yaml'), text.replace('    max: 1\n', `    max: ${max}\n`));
 });
 
-export const heldReason = 'returns to in-development when the limit in-flight frees';
-
 Given('a limit that is full', async ({ world }) => {
   await world.project.replaceInProfile(
     'triggers:\n',
@@ -39,17 +37,6 @@ async function askInsideLimit(world: World, title: string, question: string): Pr
 async function answerAsCoordinator(world: World, title: string, text: string): Promise<void> {
   await world.project.acsAs('coordinator', id(world, title), 'answer', id(world, title), text);
 }
-
-async function expectReturnHeld(world: World, title: string): Promise<void> {
-  expect(await statusOf(world, title)).toBe('awaiting-decision');
-  const { stdout } = await world.project.acs('show', id(world, title));
-  expect(stdout).toContain(heldReason);
-}
-
-Given('a task {string} whose question was answered and whose return waits', async ({ world }, title: string) => {
-  await askInsideLimit(world, title, 'Which colour?');
-  await answerAsCoordinator(world, title, 'Blue');
-});
 
 Given('a task {string} that asked a question from in-development', async ({ world }, title: string) => {
   await askInsideLimit(world, title, 'Which colour?');
@@ -91,10 +78,6 @@ Then('the move is refused and names the limit and {string}', async ({ world }, t
 
 Then(/^"([^"]*)" is (?:still )?in ([\w-]+)$/, async ({ world }, title: string, status: string) => {
   expect(await statusOf(world, title)).toBe(status);
-});
-
-Then('{string} still waits, and says that it returns when the limit frees', async ({ world }, title: string) => {
-  await expectReturnHeld(world, title);
 });
 
 Then('{string} is still in human-review, and the poll reports no error', async ({ world }, title: string) => {
@@ -153,7 +136,9 @@ Then('the limit holds {int} of {int} tasks and names {string}', async ({ world }
 });
 
 Then('the limit holds {int} of {int} tasks', async ({ world }, count: number, max: number) => {
-  expectLimit(world, count, max, []);
+  const { stdout } = await world.project.acs('limits', '-o', 'json');
+  const limit = (JSON.parse(stdout) as { name: string; max: number; count: number }[]).find((l) => l.name === 'in-flight');
+  expect(limit).toMatchObject({ max, count });
 });
 
 Given('a profile with a limit', async ({ world }) => {
