@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -82,34 +80,15 @@ func shortCommand(prof *profile.Profile, short profile.ShortCommand) command {
 // openCommand opens an item of a type. The argument text of the type is the
 // TEXT of the command, and each other argument is an --arg.
 func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
-	words := []string{"ID"}
 	chooses := typ.Open.Hold == profile.ItemHoldOpener
-	if chooses {
-		words = append(words, "[--hold]")
-	}
 	others := false
-	for _, name := range slices.Sorted(maps.Keys(typ.Args)) {
-		if name == "text" {
-			continue
-		}
-		others = true
-		word := "--arg " + name + "=VALUE"
-		if !typ.Args[name].Required {
-			word = "[" + word + "]"
-		}
-		words = append(words, word)
+	for name := range typ.Args {
+		others = others || name != "text"
 	}
 	text, hasText := typ.Args["text"]
-	if hasText {
-		word := "TEXT"
-		if !text.Required {
-			word = "[TEXT]"
-		}
-		words = append(words, "[--file F]", word)
-	}
 	c := command{
 		name:    short.Name,
-		args:    strings.Join(words, " "),
+		args:    typ.OpenUsage(true),
 		summary: "Open an item of the type " + short.Type,
 	}
 	if typ.Description != "" {
@@ -151,7 +130,7 @@ func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 	o := typ.Outcomes[short.Outcome]
 	required := o.NoteRequired()
-	one := required || typ.Response == profile.ItemResponseText
+	one := typ.TakesOne(short.Outcome)
 	var args string
 	switch {
 	case required:

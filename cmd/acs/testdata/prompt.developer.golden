@@ -67,6 +67,20 @@ human anything is `acs ask`, which the board shows. A prompt you cannot
 answer yourself waits for a human or the coordinator to read it there, not
 in this window.
 
+## Items
+
+An item is open on a task until an outcome closes it.
+
+### assumption
+
+```
+acs assume ID TEXT
+  TEXT: What you chose, and why it is safe.
+  You made a choice that the task does not state and that is cheap to change. Record it and go on.
+  Close: acs withdraw ID SEQ NOTE
+    The default no longer holds.
+```
+
 ### in-progress (delivery)
 Owner: developer.
 - hand-over, to review, open to developer: tracker-push

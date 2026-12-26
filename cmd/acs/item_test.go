@@ -14,14 +14,6 @@ func TestAnArgumentOfAnItemIsGuardedAsItsText(t *testing.T) {
 	}
 }
 
-func TestItemHelpPrintsTheSentenceOfARole(t *testing.T) {
-	var b strings.Builder
-	writeRoles(&b, "  ", map[string]string{"developer": "Say why."})
-	if got := b.String(); got != "  for developer: Say why.\n" {
-		t.Errorf("writeRoles = %q", got)
-	}
-}
-
 func TestItemHelpPrintsWhatATypeHolds(t *testing.T) {
 	stop := &profile.ItemType{Holds: []profile.Hold{
 		{Leave: &profile.StatusSet{Current: true}},
@@ -29,15 +21,15 @@ func TestItemHelpPrintsWhatATypeHolds(t *testing.T) {
 	}}
 	help := func() string {
 		var b strings.Builder
-		writeItemHelp(&b, "stop", stop)
+		writeItemHelp(&b, &profile.Profile{Items: map[string]*profile.ItemType{"stop": stop}}, "stop")
 		return b.String()
 	}
 	for hold, want := range map[string][]string{
 		"": {
-			"acs item open ID stop [--arg NAME=VALUE] [TEXT]", "  holds: leave current\n", "  holds: enter category active\n",
+			"\nacs item open ID stop\n", "  holds: leave current\n", "  holds: enter category active\n",
 		},
 		profile.ItemHoldOpener: {
-			"acs item open ID stop [--arg NAME=VALUE] [--hold] [TEXT]", "  holds with --hold: leave current\n",
+			"\nacs item open ID stop [--hold]\n", "  holds with --hold: leave current\n",
 		},
 	} {
 		stop.Open.Hold = hold

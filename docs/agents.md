@@ -17,7 +17,8 @@ check it by hand. See [Concepts](concepts.md#transitions) for
 validators.
 
 `acs prompt` builds a full **composed prompt** for a role from this file,
-plus three more parts: the harness section, the coordinator's ownership
+plus four more parts: the harness section, the items that the role can open
+and close, the coordinator's ownership
 rules, and one generated entry per status, each with its own note. See
 [Prompt composition](prompt-composition.md) for the complete rule, with a
 worked example.
@@ -864,5 +865,5 @@ rather than assume that an earlier file's content still applies.
 chain that has one, appends inside a composed prompt's entry for that
 (status, role) pair — the place to add words for one role's turn in one
 status, without touching that role's own general prose file. See
-[Prompt composition](prompt-composition.md#the-four-parts) for exactly
+[Prompt composition](prompt-composition.md#the-five-parts) for exactly
 where this text lands.

@@ -8,7 +8,7 @@ own files.
 
 `acs prompt --role NAME` prints the whole prompt of an agent type. A task
 session's own prompt, which `acs spawn` writes and `acs prompt ID` prints,
-holds only one generated entry (see [part 4](#4-the-generated-entries)).
+holds only one generated entry (see [part 5](#5-the-generated-entries)).
 
 ## The chain
 
@@ -27,9 +27,9 @@ would be. So a chain always has three kinds of level, root first:
 
 `acs profile show --origin` names the root's own entries `builtin`.
 
-## The four parts
+## The five parts
 
-A composed prompt is four parts, in order. A blank line separates two
+A composed prompt is five parts, in order. A blank line separates two
 parts that are both there. An empty part adds nothing.
 
 ### 1. What the role is
@@ -87,7 +87,36 @@ own `questions:` field decides which. Each harness supplies both
 variants of its own text, for each kind. See
 `internal/harness/claudecode/prompt_*.md` for Claude Code's own text.
 
-### 3. The root rules
+### 3. The items
+
+A generated part with the heading `Items`. It says which
+[items](concepts.md#items) the role can open and close, from the
+[types of items](profile-reference.md#items) of the profile. For each type it
+holds one block:
+
+```
+acs assume ID TEXT
+  TEXT: What you chose, and why it is safe.
+  You made a choice that the task does not state and that is cheap to change. Record it and go on.
+  Close: acs withdraw ID SEQ NOTE
+    The default no longer holds.
+```
+
+- When the role can open an item of the type: the usage line, the `help` of
+  each argument, `open.when` and the sentence under `open.roles` for this
+  role.
+- For each outcome that the role can choose: the command, the outcome's
+  `when` and the sentence under its `roles` for this role.
+- A type with no `command` shows `acs item open` and `acs item close`.
+
+A role can open or choose what the `restrict` names it for: by its own name,
+`any`, `owner` (the role owns a status), `project` (the role has the scope
+`project`), and, for an outcome, `opener` (the role can open the type). A
+command that only the human runs is in no agent's part. The `description` of a
+type is not in the prompt. A type that the role can neither open nor close
+has no block, and a role with no block has no `Items` part.
+
+### 4. The root rules
 
 For the coordinator only, from the root: the sentence that processes are
 ended only by the id that the session recorded (each other agent type
@@ -102,7 +131,7 @@ paragraph, the three ownership rules:
 - A status passes to a status the coordinator itself owns: that is its
   move.
 
-### 4. The generated entries
+### 5. The generated entries
 
 One entry for each status the role's prompt covers:
 
@@ -255,11 +284,12 @@ project/profile.yaml
 ```
 
 `acs prompt --role coordinator` prints the root's coordinator prose, then
-the project's own. Next come the harness section and the three rules,
+the project's own. Next come the harness section, the items and the three rules,
 then one entry for each status of each workflow.
 
 `acs prompt --role developer` prints the root's generic task-agent base,
-then the project's own developer prose, then the harness section. Its
+then the project's own developer prose, then the harness section and the
+items. Its
 entries are `in-progress`, the developer's own status, and each
 workflow's interrupt statuses. The developer's own note appends inside
 the `in-progress` entry.
