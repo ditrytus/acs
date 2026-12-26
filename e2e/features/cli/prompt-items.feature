@@ -8,6 +8,27 @@ Feature: a role's prompt says which items it may open and close
     And it does not say "acs ack"
     And it does not say "acs reject"
 
+  Scenario: the base prose leaves the assumption to the part for items
+    Given a fixture project with the e2e profile
+    When the developer's prompt is composed
+    Then it says "acs assume" once
+    And it says "acs withdraw" once
+    And it says when to withdraw an assumption once
+
+  Scenario: a project role reads it once too
+    Given a fixture project with the e2e profile
+    When the coordinator's prompt is composed
+    Then it says "acs assume" once
+    And it says "acs withdraw" once
+
+  Scenario: a project role with the root's base prose reads it once
+    Given a fixture project with the e2e profile
+    And the profile declares the agent type architect
+    When the architect's prompt is composed
+    Then it says "acs assume" once
+    And it says "acs withdraw" once
+    And it says when to withdraw an assumption once
+
   Scenario: a role reads its own sentence
     Given a fixture profile whose assumption has a sentence for the tester
     When the tester's prompt is composed
