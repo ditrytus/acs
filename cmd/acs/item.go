@@ -80,10 +80,10 @@ func openItem(dir, id, typ, file string, words []string, values itemArgs, hold b
 		if err != nil {
 			return err
 		}
-		if _, dup := values["text"]; dup {
+		if _, dup := values[profile.ItemTextArg]; dup {
 			return errors.New("give TEXT or --arg text=VALUE, not both")
 		}
-		values["text"] = text
+		values[profile.ItemTextArg] = text
 	}
 	p, who, err := loadWithIdentity(dir)
 	if err != nil {
@@ -187,54 +187,31 @@ func runItemHelp(dir string, args []string) error {
 		if n > 0 {
 			fmt.Println()
 		}
-		writeItemHelp(os.Stdout, name, p.Profile.Items[name])
+		writeItemHelp(os.Stdout, p.Profile, name)
 	}
 	return nil
 }
 
-// writeItemHelp writes what an actor reads about the type of items name.
-func writeItemHelp(w io.Writer, name string, t *profile.ItemType) {
+// writeItemHelp writes what an actor reads about the type of items name: the
+// description, the holds, who may open and close an item, and the lines that
+// the composed prompt has for the type.
+func writeItemHelp(w io.Writer, prof *profile.Profile, name string) {
+	t := prof.Items[name]
 	fmt.Fprintf(w, "%s: %s\n", name, t.Description)
-	hold, when := "", "holds"
+	when := "holds"
 	if t.Open.Hold == profile.ItemHoldOpener {
-		hold, when = " [--hold]", "holds with --hold"
+		when = "holds with --hold"
 	}
-	fmt.Fprintf(w, "  acs item open ID %s [--arg NAME=VALUE]%s [TEXT]\n", name, hold)
 	fmt.Fprintf(w, "  opened by: %s\n", strings.Join(t.Open.Restrict, ", "))
 	for _, h := range t.Holds {
 		key, set := h.Set()
 		fmt.Fprintf(w, "  %s: %s %s\n", when, key, set)
 	}
-	if t.Open.When != "" {
-		fmt.Fprintf(w, "  when: %s\n", t.Open.When)
-	}
-	writeRoles(w, "  ", t.Open.Roles)
-	for _, arg := range slices.Sorted(maps.Keys(t.Args)) {
-		a := t.Args[arg]
-		required := ""
-		if a.Required {
-			required = ", required"
-		}
-		fmt.Fprintf(w, "  %s (%s%s): %s\n", arg, a.Kind, required, a.Help)
-	}
 	for _, outcome := range slices.Sorted(maps.Keys(t.Outcomes)) {
-		o := t.Outcomes[outcome]
-		note := "[NOTE]"
-		if o.NoteRequired() {
-			note = "NOTE"
-		}
-		fmt.Fprintf(w, "  acs item close ID ITEM %s %s (%s)", outcome, note, strings.Join(o.Restrict, ", "))
-		if o.When != "" {
-			fmt.Fprintf(w, ": %s", o.When)
-		}
-		fmt.Fprintln(w)
-		writeRoles(w, "    ", o.Roles)
+		fmt.Fprintf(w, "  %s by: %s\n", outcome, strings.Join(t.Outcomes[outcome].Restrict, ", "))
 	}
-}
-
-// writeRoles writes the sentence that a type has for each agent type.
-func writeRoles(w io.Writer, indent string, roles map[string]string) {
-	for _, role := range slices.Sorted(maps.Keys(roles)) {
-		fmt.Fprintf(w, "%sfor %s: %s\n", indent, role, roles[role])
+	fmt.Fprintln(w)
+	for _, line := range prof.ItemLines(name, "") {
+		fmt.Fprintln(w, line)
 	}
 }

@@ -289,7 +289,14 @@ an outcome that the human can choose.
 An item whose type the profile no longer has also stays open. It has no card,
 and only a human can close it, with `acs item close`.
 
-`acs item help` prints `when` and `roles`; nothing else reads them yet.
+`when` and `roles` are prose for the agent. The
+[composed prompt](prompt-composition.md#3-the-items) of a role holds the `when`
+of each item that the role can open and of each outcome that it can choose,
+with the sentence under `roles` for that role. `acs item help` prints them for
+every role. Because each turn pays for this text, a `when` and a sentence under
+`roles` have at most 40 words. `acs check` refuses a longer one and names the
+type. No other command and no hook does: the profile still loads. A change of this text makes the prompt of a running session
+[stale](prompt-composition.md#stale-prompts).
 
 A type cannot have a name that the dashboard page uses for a kind of its own:
 `answer`, `blocked`, `move`, `note`, `nothing`, `permission`, `proposal`,

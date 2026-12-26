@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -82,34 +80,15 @@ func shortCommand(prof *profile.Profile, short profile.ShortCommand) command {
 // openCommand opens an item of a type. The argument text of the type is the
 // TEXT of the command, and each other argument is an --arg.
 func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
-	words := []string{"ID"}
 	chooses := typ.Open.Hold == profile.ItemHoldOpener
-	if chooses {
-		words = append(words, "[--hold]")
-	}
 	others := false
-	for _, name := range slices.Sorted(maps.Keys(typ.Args)) {
-		if name == "text" {
-			continue
-		}
-		others = true
-		word := "--arg " + name + "=VALUE"
-		if !typ.Args[name].Required {
-			word = "[" + word + "]"
-		}
-		words = append(words, word)
+	for name := range typ.Args {
+		others = others || name != profile.ItemTextArg
 	}
-	text, hasText := typ.Args["text"]
-	if hasText {
-		word := "TEXT"
-		if !text.Required {
-			word = "[TEXT]"
-		}
-		words = append(words, "[--file F]", word)
-	}
+	text, hasText := typ.Args[profile.ItemTextArg]
 	c := command{
 		name:    short.Name,
-		args:    strings.Join(words, " "),
+		args:    typ.OpenUsage(true),
 		summary: "Open an item of the type " + short.Type,
 	}
 	if typ.Description != "" {
@@ -151,23 +130,14 @@ func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 	o := typ.Outcomes[short.Outcome]
 	required := o.NoteRequired()
-	one := required || typ.Response == profile.ItemResponseText
-	var args string
-	switch {
-	case required:
-		args = "ID SEQ [--file F] NOTE"
-	case one:
-		args = "ID SEQ [--file F] [NOTE]"
-	default:
-		args = "ID [SEQ...] | ID SEQ [--file F] NOTE"
-	}
+	one := typ.ClosesOne(short.Outcome)
 	done := o.Done
 	if done == "" {
 		done = short.Outcome
 	}
 	c := command{
 		name:    short.Name,
-		args:    args,
+		args:    typ.CloseUsage(short.Outcome, true),
 		summary: fmt.Sprintf("Close an item of the type %s with the outcome %s (%s)", short.Type, short.Outcome, strings.Join(o.Restrict, ", ")),
 	}
 	usageError := errors.New("usage: acs " + c.name + " " + c.args)

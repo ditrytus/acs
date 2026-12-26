@@ -4,7 +4,7 @@ import "github.com/ditrytus/acs/internal/profile"
 
 // assumeTask records an assumption, as acs assume does.
 func assumeTask(p *Project, a Actor, session, id, text string) error {
-	_, err := p.OpenItem(a, session, id, assumptionType, map[string]string{itemTextArg: text}, false)
+	_, err := p.OpenItem(a, session, id, assumptionType, map[string]string{profile.ItemTextArg: text}, false)
 	return err
 }
 

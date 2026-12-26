@@ -33,9 +33,6 @@ type ItemClosed struct {
 	Deliver []string `json:"deliver,omitempty"`
 }
 
-// itemTextArg is the argument that holds the text of an item.
-const itemTextArg = "text"
-
 // itemOpen is the state of an item that no outcome closed, as
 // [Project.ItemState] gives it.
 const itemOpen = "open"
@@ -66,7 +63,7 @@ func (i *Item) Open() bool { return i.Outcome == "" }
 // Text is the text of the item: its argument of that name, or all its
 // arguments.
 func (i *Item) Text() string {
-	if s, ok := i.Args[itemTextArg]; ok {
+	if s, ok := i.Args[profile.ItemTextArg]; ok {
 		return s
 	}
 	var parts []string
