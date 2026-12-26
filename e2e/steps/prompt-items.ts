@@ -7,6 +7,7 @@ import { runInSession } from './prompt-stale.ts';
 
 const usage = 'acs assume ID TEXT';
 const when = 'You made a choice that the task does not state and that is cheap to change. Record it and go on.';
+const withdrawWhen = 'The default no longer holds. Do not leave it for the human to clear.';
 const description = 'A default that the opener took. Nothing waits for it.';
 const testerSentence = 'Record the data that you made up for a test.';
 const changedWhen = 'You picked a value that nobody gave you.';
@@ -29,6 +30,16 @@ Then('it says the usage line of the assumption once', async ({ world }) => {
 
 Then('it says when to record an assumption once', async ({ world }) => {
   expect(times(prompted(world), when)).toBe(1);
+});
+
+Then('it says {string} once', async ({ world }, text: string) => {
+  expect(times(prompted(world), text)).toBe(1);
+});
+
+Then('it says when to withdraw an assumption once', async ({ world }) => {
+  const prompt = prompted(world);
+  expect(times(prompt, withdrawWhen)).toBe(1);
+  expect(times(prompt, 'no longer holds')).toBe(1);
 });
 
 Given('a fixture profile whose assumption has a sentence for the tester', async ({ world }) => {
