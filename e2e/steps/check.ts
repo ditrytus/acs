@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { createTaskIn, developing, Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { writeAcceptCheck } from '../support/accept-check.ts';
+import { releaseFile, writeAcceptCheck } from '../support/accept-check.ts';
 import { exists, supportDir } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
 import { seenByCheck, writeScript } from './settings.ts';
@@ -302,7 +302,7 @@ const heldCheck = `#!/bin/sh
 : > "$ACS_BOARD/check-started"
 sleep 2
 i=0
-while [ ! -e "$ACS_BOARD/note-written" ]; do
+while [ ! -e "${releaseFile('$ACS_BOARD')}" ]; do
   i=$((i + 1))
   [ "$i" -le 400 ] || exit 1
   sleep 0.05
@@ -325,7 +325,7 @@ When('the coordinator moves {string} to done', async ({ world }, title: string) 
 When('the coordinator writes a note on {string} while the check runs', async ({ world }, title: string) => {
   await expect.poll(() => exists(join(world.project.dir, 'check-started')), { timeout: 20_000 }).toBe(true);
   await world.project.acsAs('coordinator', '', 'note', world.tasks.get(title)!, 'written during the check');
-  await writeFile(join(world.project.dir, 'note-written'), '');
+  await writeFile(releaseFile(world.project.dir), '');
   const move = await pendingMoves.get(world)!;
   expect(move.code, move.stderr).toBe(0);
 });

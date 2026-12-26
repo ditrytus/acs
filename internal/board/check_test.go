@@ -304,14 +304,7 @@ func heldCheckProject(t *testing.T) (p *Project, started, release func()) {
 		runs, released))
 	started = func() {
 		t.Helper()
-		for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
-			if _, err := os.Stat(runs); err == nil {
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("the check did not start")
-			}
-		}
+		waitForFile(t, runs)
 	}
 	release = func() {
 		t.Helper()
