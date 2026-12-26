@@ -3,7 +3,7 @@ import { expectCheckLineFits } from './next-page.ts';
 import { expect, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import type { NextDetailPage } from './next-detail-page.ts';
 
-export type CardKind = 'question' | 'assumption' | 'status' | 'permission';
+export type CardKind = 'question' | 'assumption' | 'found' | 'pick' | 'status' | 'permission';
 
 // NextCardsPage holds every selector of the cards in the detail of the new
 // dashboard: one card for each thing that waits for the human.
@@ -42,6 +42,13 @@ export class NextCardsPage {
 
   async press(kind: CardKind, button: string, text?: string): Promise<void> {
     await this.card(kind, text).getByRole('button', { name: button }).click();
+  }
+
+  // expectButtons checks that the card of kind has the buttons, and no other
+  // button, in any order.
+  async expectButtons(kind: CardKind, buttons: string[]): Promise<void> {
+    await expect(this.card(kind).getByRole('button')).toHaveCount(buttons.length);
+    for (const button of buttons) await expect(this.card(kind).getByRole('button', { name: button, exact: true })).toBeVisible();
   }
 
   async pressMove(move: string): Promise<void> {

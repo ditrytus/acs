@@ -156,3 +156,9 @@ Feature: an item is what is open on a task
     Given a fixture profile with an outcome whose say has two lines
     When the human checks the project
     Then the check fails and names the outcome and the say
+
+  Scenario: one closing command for two types
+    Given a task "Finder" in development with an open found item and an open assumption, both by the developer
+    When the developer withdraws the found item
+    And the developer withdraws the assumption
+    Then the task has no open item
