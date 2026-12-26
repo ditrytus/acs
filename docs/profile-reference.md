@@ -280,10 +280,12 @@ A move into a status of the category `done` closes, with the outcome
 `open: {hold: opener}` it was opened with the hold. A type need not declare that
 outcome: its item then shows as withdrawn.
 
-Each other open item stays open on the finished task, also one whose type the
-profile no longer has. Its outcomes work as before, but an outcome for `owner`
-needs a status with an owner. Give a type that can outlive its task an outcome
-that the human can choose.
+Each other open item stays open on the finished task, and its outcomes work as
+before. An outcome for `owner` needs a status with an owner, so give a type that
+can outlive its task an outcome that the human can choose.
+
+An item whose type the profile no longer has also stays open. It has no card,
+and only a human can close it, with `acs item close`.
 
 `acs item help` prints `when` and `roles`; nothing else reads them yet.
 
