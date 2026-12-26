@@ -10,7 +10,7 @@ func TestTheItemEventsAreOnTheStay(t *testing.T) {
 	var l log
 	l.created("D-1", board.TaskCreated{Title: "x"})
 	l.add(board.TypeItemOpened, "D-1", "developer", board.ItemOpened{Type: "remark", Args: map[string]string{"text": "the port"}})
-	l.add(board.TypeItemClosed, "D-1", "human", board.ItemClosed{Item: 2, Outcome: "seen", Note: "ok"})
+	l.add(board.TypeItemClosed, "D-1", "human", board.ItemClosed{Item: 2, Outcome: "seen", Choice: "red", Note: "ok"})
 	l.moved("D-1", "draft", "new", "release")
 
 	got := map[string]string{}
@@ -21,7 +21,7 @@ func TestTheItemEventsAreOnTheStay(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"acs.item.type": "remark", "acs.item.text": "the port",
-		"acs.item": "2", "acs.item.outcome": "seen", "acs.note": "ok",
+		"acs.item": "2", "acs.item.outcome": "seen", "acs.item.choice": "red", "acs.note": "ok",
 	} {
 		if got[key] != want {
 			t.Errorf("%s = %q, want %q", key, got[key], want)

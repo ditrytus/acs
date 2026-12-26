@@ -316,6 +316,17 @@ true}` and that the human can close. An open item of a type that the profile
 no longer declares has no card; only a human can close
 it, and `acs check` lists it.
 
+## Found work
+
+Found work is work that an actor saw and that its task does not need. A
+profile can give it a type of items with a [choice](profile-reference.md#a-choice),
+so that the human picks what happens to it with one button, not with a note.
+A type named `found`, with the command `found` and the outcomes `not-at-all`,
+`in-scope` and `new-task`, is opened with `acs found ID TEXT`. Its `route`
+tells the roles that must act: for `in-scope`, the opener and the architect;
+for `new-task`, the architect. The opener takes it back with `acs withdraw`.
+The built-in root declares no such type.
+
 ## Assumptions
 
 An assumption is an item, of the type `assumption` that the built-in root
@@ -488,7 +499,7 @@ and `acs.event.seq`:
 |---|---|
 | `task.noted` | `acs.note` |
 | `item.opened` | `acs.item.type`, `acs.item.text` |
-| `item.closed` | `acs.item` (the ID of the item), `acs.item.outcome`, `acs.note` |
+| `item.closed` | `acs.item` (the ID of the item), `acs.item.outcome`, `acs.item.choice` (the option of the opener, only for such a close), `acs.note` |
 | `item.delivered` | `acs.item`, `acs.item.role`, `acs.item.result` |
 | `task.assumed` | `acs.assumption` (the text) |
 | `task.assumption-acked` | `acs.assumption` (the sequence numbers) |

@@ -10,15 +10,18 @@ func assumeTask(p *Project, a Actor, session, id, text string) error {
 
 // ackTask closes assumptions, as a command of the root profile does.
 func ackTask(p *Project, a Actor, id string, seqs []int) error {
-	return p.CloseItems(a, "", id, assumptionType, seqs, outcomeAcknowledge, "")
+	_, err := p.CloseItems(a, "", id, map[string]string{assumptionType: outcomeAcknowledge}, seqs, "")
+	return err
 }
 
 // rejectAssumption closes assumptions, as a command of the root profile does.
 func rejectAssumption(p *Project, a Actor, id string, seq int, note string) error {
-	return p.CloseItems(a, "", id, assumptionType, []int{seq}, outcomeReject, note)
+	_, err := p.CloseItems(a, "", id, map[string]string{assumptionType: outcomeReject}, []int{seq}, note)
+	return err
 }
 
 // withdrawAssumption closes assumptions, as a command of the root profile does.
 func withdrawAssumption(p *Project, a Actor, session, id string, seq int, note string) error {
-	return p.CloseItems(a, session, id, assumptionType, []int{seq}, profile.ItemOutcomeWithdraw, note)
+	_, err := p.CloseItems(a, session, id, map[string]string{assumptionType: profile.ItemOutcomeWithdraw}, []int{seq}, note)
+	return err
 }

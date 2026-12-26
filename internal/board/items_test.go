@@ -150,7 +150,7 @@ func TestCloseItemsClosesEachItemOfTheTypeOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	assumed := taskState(t, p, task.ID).Items[0].Seq
-	err = p.CloseItems(human, "", task.ID, assumptionType, []int{assumed, remark}, outcomeAcknowledge, "")
+	_, err = p.CloseItems(human, "", task.ID, map[string]string{assumptionType: outcomeAcknowledge}, []int{assumed, remark}, "")
 	if want := fmt.Sprintf("%s has no assumption #%d", task.ID, remark); err == nil || err.Error() != want {
 		t.Errorf("an item of another type = %v, want %q", err, want)
 	}
@@ -187,5 +187,112 @@ func TestNeedsYouNamesTheTextWhenACloseGivesAnAnswer(t *testing.T) {
 	c := cardItem{Task: &Task{ID: "T-1"}, Item: &Item{Seq: 3}, Type: typ, Outcomes: outcomes}
 	if got, want := c.command(), "acs reply T-1 3 NOTE"; got != want {
 		t.Errorf("command = %q, want %q", got, want)
+	}
+}
+
+// pickType is a type whose options the opener gives.
+func pickType() *profile.ItemType {
+	return &profile.ItemType{
+		Args:     map[string]profile.ItemArg{"colors": {Kind: profile.ItemArgOptions, Required: true, Help: "the colors"}},
+		Open:     profile.ItemOpen{Restrict: profile.Actors{profile.ActorAny}},
+		Response: profile.ItemResponseChoice,
+		Outcomes: map[string]profile.ItemOutcome{
+			"picked":   {Restrict: profile.Actors{profile.ActorHuman}},
+			"withdraw": {Restrict: profile.Actors{profile.ActorOpener, profile.ActorHuman}, Note: profile.ItemNoteRequired},
+		},
+		Show: profile.ItemShow{Card: true},
+	}
+}
+
+func TestAnItemClosesWithAnOptionOfItsOpener(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	p.Profile.Items["pick"] = pickType()
+	task := mustCreate(t, p, "work")
+	seq, err := p.OpenItem(developer, "", task.ID, "pick", map[string]string{"colors": "red, deep-blue"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := p.NeedsYouView(s).Items[0]
+	want := []ItemChoice{{Name: "red", Label: "red"}, {Name: "deep-blue", Label: "deep-blue"}}
+	if !slices.Equal(card.Outcomes, want) {
+		t.Errorf("card offers %v, want %v", card.Outcomes, want)
+	}
+
+	for _, word := range []string{"green", "picked"} {
+		want := fmt.Sprintf("pick #%d does not close with %q: give one of its options (red, deep-blue), or the outcome withdraw", seq, word)
+		if err := p.CloseItem(human, "", task.ID, seq, word, ""); err == nil || err.Error() != want {
+			t.Errorf("close with %q = %v, want %q", word, err, want)
+		}
+	}
+	if err := p.CloseItem(human, "", task.ID, seq, "deep-blue", "the sea"); err != nil {
+		t.Fatal(err)
+	}
+	item := taskState(t, p, task.ID).Items[0]
+	if item.Outcome != "picked" || p.ItemState(item) != "deep-blue" {
+		t.Errorf("outcome %q, state %q, want picked and deep-blue", item.Outcome, p.ItemState(item))
+	}
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line, want := Describe(events[len(events)-1]), "with deep-blue: the sea"; !strings.Contains(line, want) {
+		t.Errorf("history = %q, want %q", line, want)
+	}
+}
+
+func TestAnOptionIsNotAnOutcomeOfTheType(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	p.Profile.Items["pick"] = pickType()
+	task := mustCreate(t, p, "work")
+	for colors, want := range map[string]string{
+		"red,,blue": "empty option",
+		"red,red":   "twice",
+		"withdraw":  "name of an outcome",
+		"one\ntwo":  "must be one line",
+		"a\x1bb":    "must be one line",
+		"a\x03":     "must be one line",
+		"open":      "a word for the state",
+		"withdrawn": "a word for the state",
+	} {
+		_, err := p.OpenItem(developer, "", task.ID, "pick", map[string]string{"colors": colors}, false)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("open with %q = %v, want %q", colors, err, want)
+		}
+	}
+}
+
+func TestACardOfAChoiceLabelsEachOutcome(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	found := remarkType(profile.ActorHuman)
+	found.Response = profile.ItemResponseChoice
+	found.Outcomes = map[string]profile.ItemOutcome{
+		"new-task":   {Restrict: profile.Actors{profile.ActorHuman}},
+		"not-at-all": {Restrict: profile.Actors{profile.ActorHuman}},
+	}
+	p.Profile.Items["found"] = found
+	task := mustCreate(t, p, "work")
+	seq, err := p.OpenItem(developer, "", task.ID, "found", map[string]string{"text": "no test"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ItemChoice{{Name: "new-task", Label: "new task"}, {Name: "not-at-all", Label: "not at all"}}
+	if got := p.NeedsYouView(s).Items[0].Outcomes; !slices.Equal(got, want) {
+		t.Errorf("card offers %v, want %v", got, want)
+	}
+	md := p.needsYou(s)
+	if line := fmt.Sprintf("`acs item close %s %d OUTCOME` (OUTCOME: new-task, not-at-all)", task.ID, seq); !strings.Contains(md, line) {
+		t.Errorf("board does not have %q:\n%s", line, md)
 	}
 }

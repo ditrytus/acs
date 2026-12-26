@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -33,10 +34,17 @@ const (
 	// ItemTextArg is the name of the argument that holds the text of an item,
 	// which the commands of a type take as their TEXT.
 	ItemTextArg = "text"
+	// ItemArgOptions is the kind of an argument that holds the options of a
+	// choice, with a comma between them.
+	ItemArgOptions = "options"
 	// ItemResponseNone means that the close of an item gives no answer.
 	ItemResponseNone = "none"
 	// ItemResponseText means that the close of an item gives an answer as text.
 	ItemResponseText = "text"
+	// ItemResponseChoice means that the human closes an item with one of its
+	// options: the outcomes of the type, or what the opener gave as an argument
+	// of the kind [ItemArgOptions].
+	ItemResponseChoice = "choice"
 	// ItemNoteRequired is the note of an outcome that needs a note.
 	ItemNoteRequired = "required"
 	// ItemHoldOpener means that the opener of an item says if the item holds.
@@ -72,7 +80,8 @@ type ItemType struct {
 	Description string             `yaml:"description"`
 	Args        map[string]ItemArg `yaml:"args"`
 	Open        ItemOpen           `yaml:"open"`
-	// Response is [ItemResponseNone], also when empty, or [ItemResponseText].
+	// Response is [ItemResponseNone], also when empty, [ItemResponseText] or
+	// [ItemResponseChoice].
 	Response string                 `yaml:"response"`
 	Outcomes map[string]ItemOutcome `yaml:"outcomes"`
 	Show     ItemShow               `yaml:"show"`
@@ -151,6 +160,66 @@ func (s *StatusSet) Has(w *Workflow, name, opened string) bool {
 		return w.Statuses[name].Category == s.Category
 	}
 	return slices.Contains(s.Statuses, name)
+}
+
+// OptionsArg is the name of the argument of the kind [ItemArgOptions], empty
+// when the type has none.
+func (t *ItemType) OptionsArg() string {
+	for _, name := range slices.Sorted(maps.Keys(t.Args)) {
+		if t.Args[name].Kind == ItemArgOptions {
+			return name
+		}
+	}
+	return ""
+}
+
+// ChoiceOutcome is the outcome that closes an item of a type with an argument
+// of options: the one outcome that the human can choose and that is not for
+// the opener. It is empty when the type has no such argument, or not exactly
+// one such outcome.
+func (t *ItemType) ChoiceOutcome() string {
+	if t.OptionsArg() == "" {
+		return ""
+	}
+	if names := t.humanOutcomes(); len(names) == 1 {
+		return names[0]
+	}
+	return ""
+}
+
+// humanOutcomes returns the outcomes that the restrict gives to the human and
+// not to the opener.
+func (t *ItemType) humanOutcomes() []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(t.Outcomes)) {
+		r := t.Outcomes[name].Restrict
+		if (slices.Contains(r, ActorHuman) || slices.Contains(r, ActorAny)) && !slices.Contains(r, ActorOpener) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// Options splits the value of an argument of the kind [ItemArgOptions].
+func Options(value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	options := strings.Split(value, ",")
+	for i := range options {
+		options[i] = strings.TrimSpace(options[i])
+	}
+	return options
+}
+
+// OneLine reports whether text, without the space around it, can be typed into
+// a session as one prompt: it has no line break and no other control character.
+func OneLine(text string) bool {
+	text = strings.TrimSpace(text)
+	if strings.ContainsFunc(text, unicode.IsControl) {
+		return false
+	}
+	return !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(text, k) })
 }
 
 // An ItemArg is one value that the opener of an item gives.
@@ -346,7 +415,7 @@ func (p *Profile) validateRoute(add func(string, ...any), where string, route, b
 			add("%s: to %q is there twice", where, r.To)
 		}
 		seen[r.To] = true
-		if !oneLine(r.Say) {
+		if !OneLine(r.Say) {
 			add("%s: say %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, r.Say)
 		}
 		if r.Else != "" && !known(r.Else) && !slices.Contains(builtin, r) {
@@ -359,11 +428,38 @@ func (p *Profile) validateRoute(add func(string, ...any), where string, route, b
 // themselves, and the two characters that name one of them.
 var keys = []string{"\n", "\r", "\t", `\n`, `\r`, `\t`}
 
-// oneLine reports whether text, without the space around it, can be typed into
-// a session as one prompt.
-func oneLine(text string) bool {
-	text = strings.TrimSpace(text)
-	return !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(text, k) })
+// closeForm says what a command that closes an item with o, an outcome of t,
+// takes.
+func closeForm(t *ItemType, o ItemOutcome) string {
+	switch {
+	case o.NoteRequired():
+		return "with a required note"
+	case t.Response == ItemResponseText:
+		return "with an answer"
+	}
+	return "by number, with an optional note"
+}
+
+// validateOptions checks the argument of options of one type.
+func (p *Profile) validateOptions(add func(string, ...any), at string, t *ItemType) {
+	var args []string
+	for _, name := range slices.Sorted(maps.Keys(t.Args)) {
+		if t.Args[name].Kind == ItemArgOptions {
+			args = append(args, name)
+		}
+	}
+	switch {
+	case len(args) == 0:
+		return
+	case len(args) > 1:
+		add("%s.args: a type has at most one argument of the kind %q", at, ItemArgOptions)
+	case t.Response != ItemResponseChoice:
+		add("%s.args.%s: the kind %q needs response: %s", at, args[0], ItemArgOptions, ItemResponseChoice)
+	case !t.Args[args[0]].Required:
+		add("%s.args.%s: an argument of the kind %q is required", at, args[0], ItemArgOptions)
+	case len(t.humanOutcomes()) != 1:
+		add("%s.outcomes: with an argument of the kind %q, exactly one outcome can be the human's and not the opener's, which records the option (found %d)", at, ItemArgOptions, len(t.humanOutcomes()))
+	}
 }
 
 // validateItems checks the item types and the legacy map.
@@ -391,19 +487,41 @@ func (p *Profile) validateItems() []error {
 			}
 		}
 	}
-	commands := map[string]string{}
+	// commands gives the first type that names each command, and whether the
+	// command opens an item there. A command that closes can be named by more
+	// than one type.
+	type named struct {
+		typ   string
+		opens bool
+	}
+	commands := map[string]named{}
+	closers := map[string]bool{}
+	// forms gives the first type that closes with each command, and the form
+	// of its command.
+	type shared struct{ typ, form string }
+	forms := map[string]shared{}
 	// names checks the command and the flag that the part where of a type names.
-	names := func(where, typ, command, flagName string) {
+	names := func(where, typ, command, flagName string, opens bool) {
 		if command != "" {
-			switch other, dup := commands[command]; {
+			other, dup := commands[command]
+			again := closers[command+"\x00"+typ] || dup && other.typ == typ
+			dup = dup && (opens || other.opens || again)
+			switch {
 			case slices.Contains(engineCommands, command):
 				add("%s.command: %q is a command of the engine", where, command)
 			case !transitionNamePattern.MatchString(command):
 				add("%s.command: the name %q must match %s", where, command, transitionNamePattern)
+			case dup && again:
+				add("%s.command: the command %q is named twice by the type %q", where, command, typ)
 			case dup:
-				add("%s.command: the command %q is named twice, by the types %q and %q", where, command, other, typ)
+				add("%s.command: the command %q is named twice, by the types %q and %q", where, command, other.typ, typ)
 			default:
-				commands[command] = typ
+				if _, ok := commands[command]; !ok {
+					commands[command] = named{typ: typ, opens: opens}
+				}
+				if !opens {
+					closers[command+"\x00"+typ] = true
+				}
 			}
 		}
 		switch {
@@ -431,10 +549,11 @@ func (p *Profile) validateItems() []error {
 			if !transitionNamePattern.MatchString(arg) {
 				add("%s.args.%s: the name must match %s", at, arg, transitionNamePattern)
 			}
-			if kind := t.Args[arg].Kind; kind != ItemArgText {
-				errs = append(errs, fmt.Errorf("%s.args.%s: the kind %q is %w (known: %s)", at, arg, kind, ErrNotImplemented, ItemArgText))
+			if kind := t.Args[arg].Kind; kind != ItemArgText && kind != ItemArgOptions {
+				errs = append(errs, fmt.Errorf("%s.args.%s: the kind %q is %w (known: %s, %s)", at, arg, kind, ErrNotImplemented, ItemArgOptions, ItemArgText))
 			}
 		}
+		p.validateOptions(add, at, t)
 		actors(at+".open", t.Open.Restrict)
 		if slices.Contains(t.Open.Restrict, ActorOpener) {
 			add("%s.open: restrict %q names nobody: an item has no opener before it is open", at, ActorOpener)
@@ -452,11 +571,11 @@ func (p *Profile) validateItems() []error {
 		for n, h := range t.Holds {
 			errs = append(errs, p.validateHold(fmt.Sprintf("%s.holds[%d]", at, n), h)...)
 		}
-		names(at+".open", name, t.Open.Command, t.Open.Flag)
+		names(at+".open", name, t.Open.Command, t.Open.Flag, true)
 		switch t.Response {
-		case "", ItemResponseNone, ItemResponseText:
+		case "", ItemResponseNone, ItemResponseText, ItemResponseChoice:
 		default:
-			errs = append(errs, fmt.Errorf("%s: the response %q is %w (known: %s, %s)", at, t.Response, ErrNotImplemented, ItemResponseNone, ItemResponseText))
+			errs = append(errs, fmt.Errorf("%s: the response %q is %w (known: %s, %s, %s)", at, t.Response, ErrNotImplemented, ItemResponseNone, ItemResponseText, ItemResponseChoice))
 		}
 		if len(t.Outcomes) == 0 {
 			add("%s: the type has no outcome", at)
@@ -467,11 +586,23 @@ func (p *Profile) validateItems() []error {
 			if !transitionNamePattern.MatchString(outcome) {
 				add("%s: the name must match %s", where, transitionNamePattern)
 			}
+			if o.Command != "" {
+				form := closeForm(t, o)
+				if first, ok := forms[o.Command]; !ok {
+					forms[o.Command] = shared{typ: name, form: form}
+				} else if first.typ != name && first.form != form {
+					add("%s.command: types that share a command must take the same form: %q closes an item of the type %q %s, and of the type %q %s",
+						where, o.Command, first.typ, first.form, name, form)
+				}
+			}
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
-			names(where, name, o.Command, o.Flag)
+			names(where, name, o.Command, o.Flag, false)
+			if o.Command != "" && outcome == t.ChoiceOutcome() {
+				errs = append(errs, fmt.Errorf("%s.command: a command for the outcome that takes an option is %w", where, ErrNotImplemented))
+			}
 			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
-			if !oneLine(o.Done) {
+			if !OneLine(o.Done) {
 				add("%s: done %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, o.Done)
 			}
 			if o.Note != "" && o.Note != ItemNoteRequired {

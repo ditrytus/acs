@@ -59,8 +59,7 @@ func TestAShortCommandTakesItsUsageFromTheType(t *testing.T) {
 		},
 	}}}
 	var got []string
-	for _, short := range prof.ShortCommands() {
-		c := shortCommand(prof, short)
+	for _, c := range profileCommandList(prof) {
 		got = append(got, c.name+" "+c.args)
 	}
 	want := []string{
@@ -130,10 +129,12 @@ func TestAShortCommandKeepsTheNoteAndTheAnswer(t *testing.T) {
 	}
 
 	// The profile on disk has no such type, so the command comes from p.
-	reply := closeCommand(&profile.ItemType{
+	replyType := &profile.ItemType{
 		Response: profile.ItemResponseText,
 		Outcomes: map[string]profile.ItemOutcome{"acknowledge": {Command: "reply"}},
-	}, profile.ShortCommand{Name: "reply", Type: "assumption", Outcome: "acknowledge"})
+	}
+	reply := closeCommand(&profile.Profile{Items: map[string]*profile.ItemType{"assumption": replyType}},
+		[]profile.ShortCommand{{Name: "reply", Type: "assumption", Outcome: "acknowledge"}})
 	asked, other := open("assumption"), open("assumption")
 	if err := reply.run(root, []string{task.ID, asked, other}); err != nil {
 		t.Fatal(err)
@@ -143,6 +144,24 @@ func TestAShortCommandKeepsTheNoteAndTheAnswer(t *testing.T) {
 	}
 	if outcome, _ := closed(other); outcome != "" {
 		t.Errorf("the item of the answer's number = %q, want open", outcome)
+	}
+}
+
+// TestAClosingCommandOfTwoTypes holds one command for a name that two types
+// give to an outcome.
+func TestAClosingCommandOfTwoTypes(t *testing.T) {
+	t.Parallel()
+	typ := func(outcome string) *profile.ItemType {
+		return &profile.ItemType{Outcomes: map[string]profile.ItemOutcome{
+			outcome: {Command: "close-it", Restrict: profile.Actors{profile.ActorHuman}},
+		}}
+	}
+	list := profileCommandList(&profile.Profile{Items: map[string]*profile.ItemType{"memo": typ("seen"), "note": typ("gone")}})
+	if len(list) != 1 {
+		t.Fatalf("commands = %d, want one", len(list))
+	}
+	if want := "of the type memo with the outcome seen (human), or of the type note with the outcome gone (human)"; !strings.Contains(list[0].summary, want) {
+		t.Errorf("summary = %q, want %q", list[0].summary, want)
 	}
 }
 

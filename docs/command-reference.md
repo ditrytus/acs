@@ -40,6 +40,11 @@ a command is not known.
 | an outcome with `note: required` | `ID SEQ [--file F] NOTE` | Closes the item `SEQ` with the note. |
 | an outcome of a type with `response: text` | `ID SEQ [--file F] [NOTE]` | Closes the one item `SEQ`. `NOTE` is the answer, and can be a number. An outcome with `note: required` requires it. |
 
+A command that two types name on an outcome closes items of both, so
+`ID SEQ NOTE` closes the item of that number, of whichever type it is. The
+types take one form: all need a note, or all give an answer as text, or none
+does either. `acs check` refuses a command whose types differ.
+
 The root profile names [`acs assume`](#acs-assume), [`acs ack`](#acs-ack),
 [`acs reject`](#acs-reject) and [`acs withdraw`](#acs-withdraw).
 
@@ -926,6 +931,8 @@ the types of items of the profile.
   argument of the type, and can be repeated. The type's `open.restrict` says
   who can open it. `--hold` makes the item [hold](profile-reference.md#holds)
   the task; only a type with `hold: opener` takes it.
+- For a type whose [options the opener gives](profile-reference.md#a-choice),
+  `OUTCOME` is one of the options.
 - `close` closes the open item `ITEM` with `OUTCOME`. The outcome's
   `restrict` says who can choose it. An outcome with `note: required` needs
   `NOTE`. The first close of an item wins. When the outcome has a

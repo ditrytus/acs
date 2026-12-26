@@ -274,6 +274,11 @@ The dashboard's button that shows the window of a session (see [Jump to a window
 | `the profile has no type of items "TYPE"` | `acs item open` or `acs item help` named a type that the profile does not declare. | Run `acs item help` for the types. |
 | `the command "NAME" is not known`, for a command of a profile | The profile of the board does not name it, or there is no board here. | Run `acs --help`, and set `-C` or `ACS_BOARD`. |
 | `items.TYPE.PART.command: "NAME" is a command of the engine` | A `command:` in the profile is the name of a command of acs. | Choose another name. |
+| `TYPE #N does not close with "WORD": give one of its options (A, B), or the outcome O` | The close named a word that is no option, or the outcome that takes the option. | Give one of the options, or the other outcome, as the `OUTCOME`. |
+| `the argument "NAME": the option "O" is a word for the state of an item` | An option of the opener is `open` or the word of an outcome, so a closed item would read as something else. | Give the option another word. |
+| `the argument "NAME": the option "O" is the name of an outcome of the type` | An option of the opener has the name of an outcome. | Give the option another name. |
+| `items.TYPE.outcomes.O.command: types that share a command must take the same form: ...` | Two types give one closing command to outcomes of different forms. | Give one of the outcomes another command. |
+| `TASK has no TYPE or TYPE #N` | A command that two types name, such as `acs withdraw`, named a sequence that is not an item of these types. | Check `acs item list ID`. |
 | `TASK has no item #N` | `acs item close` named an item that the task does not have. | Run `acs item list ID`. |
 | `only WHO can OUTCOME TYPE #N; you are ACTOR` | The outcome's `restrict` does not name the caller. | Leave it to an actor that it names. |
 

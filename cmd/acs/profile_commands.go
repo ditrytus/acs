@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -37,9 +39,9 @@ func profileCommand(dir, name string) (c command, found bool, err error) {
 	if err != nil {
 		return command{}, false, err
 	}
-	for _, short := range prof.ShortCommands() {
-		if short.Name == name {
-			return shortCommand(prof, short), true, nil
+	for _, c := range profileCommandList(prof) {
+		if c.name == name {
+			return c, true, nil
 		}
 	}
 	return command{}, false, nil
@@ -57,24 +59,35 @@ func writeProfileCommands(w io.Writer, dir string) {
 		fmt.Fprintf(w, "\nThe list has the commands of the engine only: the profile of the board cannot be read: %v\n", err)
 		return
 	}
-	var list []command
-	for _, short := range prof.ShortCommands() {
-		list = append(list, shortCommand(prof, short))
-	}
-	if len(list) > 0 {
+	if list := profileCommandList(prof); len(list) > 0 {
 		fmt.Fprintln(w, "\nCommands of the profile:")
 		writeCommands(w, list)
 	}
 }
 
-// shortCommand is the command that short names, with its usage from the type of
-// items.
-func shortCommand(prof *profile.Profile, short profile.ShortCommand) command {
-	typ := prof.Items[short.Type]
-	if short.Outcome == "" {
-		return openCommand(typ, short)
+// profileCommandList returns the commands that the types of items name, one
+// for each name: a command that opens works on one type, and a command that
+// closes on every type that names it.
+func profileCommandList(prof *profile.Profile) []command {
+	shorts := prof.ShortCommands()
+	byName := map[string][]profile.ShortCommand{}
+	for _, short := range shorts {
+		byName[short.Name] = append(byName[short.Name], short)
 	}
-	return closeCommand(typ, short)
+	var list []command
+	for _, short := range shorts {
+		same := byName[short.Name]
+		if same == nil {
+			continue
+		}
+		delete(byName, short.Name)
+		if short.Outcome == "" {
+			list = append(list, openCommand(prof.Items[short.Type], short))
+		} else {
+			list = append(list, closeCommand(prof, same))
+		}
+	}
+	return list
 }
 
 // openCommand opens an item of a type. The argument text of the type is the
@@ -122,27 +135,33 @@ func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 	return c
 }
 
-// closeCommand closes items of a type with an outcome. The command closes one
-// item when the outcome needs a note, or when the close gives an answer as
-// text: a number after that item's SEQ is then a part of the text. Every other
-// command closes the items that its arguments name, or every open one,
-// and takes a NOTE after a single SEQ.
-func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
-	o := typ.Outcomes[short.Outcome]
-	required := o.NoteRequired()
-	one := typ.ClosesOne(short.Outcome)
-	done := o.Done
-	if done == "" {
-		done = short.Outcome
+// closeCommand closes items of the types that name one command, each with the
+// outcome that its type gives the command. The types take one form, which
+// [profile.Profile] checks. The command closes one item when the outcome needs
+// a note, or when a close gives an answer as text: a number after that item's
+// SEQ is then a part of the text. Every other command closes the items that its
+// arguments name, or every open one, and takes a NOTE after a single SEQ.
+func closeCommand(prof *profile.Profile, shorts []profile.ShortCommand) command {
+	name := shorts[0].Name
+	first := prof.Items[shorts[0].Type]
+	required := first.Outcomes[shorts[0].Outcome].NoteRequired()
+	one := first.ClosesOne(shorts[0].Outcome)
+	outcomes, done := map[string]string{}, map[string]string{}
+	var parts []string
+	for _, short := range shorts {
+		o := prof.Items[short.Type].Outcomes[short.Outcome]
+		outcomes[short.Type] = short.Outcome
+		done[short.Type] = cmp.Or(o.Done, short.Outcome)
+		parts = append(parts, fmt.Sprintf("of the type %s with the outcome %s (%s)", short.Type, short.Outcome, strings.Join(o.Restrict, ", ")))
 	}
 	c := command{
-		name:    short.Name,
-		args:    typ.CloseUsage(short.Outcome, true),
-		summary: fmt.Sprintf("Close an item of the type %s with the outcome %s (%s)", short.Type, short.Outcome, strings.Join(o.Restrict, ", ")),
+		name:    name,
+		args:    first.CloseUsage(shorts[0].Outcome, true),
+		summary: "Close an item " + strings.Join(parts, ", or "),
 	}
 	usageError := errors.New("usage: acs " + c.name + " " + c.args)
 	c.run = func(dir string, args []string) error {
-		fs := newFlags(short.Name)
+		fs := newFlags(name)
 		file := textFileFlag(fs)
 		pos, err := parse(fs, args)
 		if err != nil {
@@ -169,15 +188,22 @@ func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 		if err != nil {
 			return err
 		}
-		if err := p.CloseItems(id.Actor, id.Task, pos[0], short.Type, seqs, short.Outcome, text); err != nil {
+		closed, err := p.CloseItems(id.Actor, id.Task, pos[0], outcomes, seqs, text)
+		if err != nil {
 			return err
 		}
 		// With a NOTE, the line names the item, so that a word which was meant as
 		// a second number shows.
 		if one || noted {
-			fmt.Printf("%s: %s #%d %s by %s\n", pos[0], short.Type, seqs[0], done, id.Actor)
+			fmt.Printf("%s: %s #%d %s by %s\n", pos[0], closed[0], seqs[0], done[closed[0]], id.Actor)
 		} else {
-			fmt.Printf("%s: %s by %s\n", pos[0], done, id.Actor)
+			var words []string
+			for _, typ := range closed {
+				if !slices.Contains(words, done[typ]) {
+					words = append(words, done[typ])
+				}
+			}
+			fmt.Printf("%s: %s by %s\n", pos[0], strings.Join(words, ", "), id.Actor)
 		}
 		return afterWrite(p, false)
 	}

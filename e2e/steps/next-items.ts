@@ -80,7 +80,8 @@ Given('a task {string} in development with an open found item and an open assump
 for (const what of ['found item', 'assumption']) {
   When(`the developer withdraws the ${what}`, async ({ world }) => {
     const item = world.noted.get(what === 'assumption' ? 'assumption' : 'found')!;
-    await world.project.acsAs('developer', world.current, 'withdraw', world.current, item, 'it is done');
+    const { stdout } = await world.project.acsAs('developer', world.current, 'withdraw', world.current, item, 'it is done');
+    expect(stdout).toContain(`${what === 'assumption' ? 'assumption' : 'found'} #${item} withdrawn by developer`);
   });
 }
 
@@ -88,8 +89,7 @@ Then('the task has no open item', async ({ world }) => {
   expect((await world.project.acs('item', 'list', world.current)).stdout).toBe('');
 });
 
-Given('an architect session that is alive, with the type {string}', async ({ world }, type: string) => {
-  expect(type).toBe('found');
+Given('an architect session that is alive, with the type "found"', async ({ world }) => {
   await declareFound(world);
   await writeProse(world, 'agents/architect.md', 'You are the architect.');
   await world.project.acs('start', 'architect');
