@@ -76,28 +76,6 @@ func TestAPassInsideAWaitDecodesNoEventForAMoveThatALimitHolds(t *testing.T) {
 	}
 }
 
-func TestAPassInsideAWaitDecodesNoEventForADeferredReturnThatStaysDeferred(t *testing.T) {
-	t.Parallel()
-	p := deferProject(t)
-	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
-	mustMove(t, p, coordinator, a.ID, "in-progress")
-	if _, err := p.AskTask(developer, Ask{ID: a.ID, BlockedBy: b.ID}); err != nil {
-		t.Fatal(err)
-	}
-	mustMove(t, p, coordinator, b.ID, "in-progress")
-	mustMove(t, p, human, c.ID, "in-progress")
-	mustMove(t, p, developer, b.ID, "done")
-	if mustState(t, p).Tasks[a.ID].Deferred == nil {
-		t.Fatal("the return of a must be deferred")
-	}
-
-	_, decoded, held := readsOfPollingWait(t, p, false)
-
-	if decoded != held {
-		t.Errorf("the wait and its passes decoded %d events, want the %d of the log once", decoded, held)
-	}
-}
-
 func TestAPassInsideAWaitDoesNotMoveATaskThatMovedWhileItsProbeRan(t *testing.T) {
 	t.Parallel()
 	p := pollProject(t, "touch probing; "+probeUntil("[ -e release ]")+"; echo abc", "exit 1")

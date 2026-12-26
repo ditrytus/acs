@@ -7,6 +7,7 @@
 package otel
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -154,7 +155,12 @@ type taskTrace struct {
 
 	stay      *open
 	interrupt *open
-	sessions  []*session
+	// waits are the open waits for an item, by the id of the item.
+	waits map[int]*open
+	// asked is the id of the open question of a log of an earlier version, 0
+	// with none: its answer does not name it.
+	asked    int
+	sessions []*session
 
 	// spawned holds the sessions that opened since the last event that is
 	// not part of the same transaction. A move that spawns the session of
@@ -244,6 +250,7 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var d board.ItemOpened
 		_ = e.DecodeData(&d)
 		t.stayEvent(e, attribute.String("acs.item.type", d.Type), attribute.String("acs.item.text", board.EventBlock(e)))
+		t.waitOpen(e, d)
 	case board.TypeItemDelivered:
 		var d board.ItemDelivered
 		_ = e.DecodeData(&d)
@@ -252,6 +259,7 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var d board.ItemClosed
 		_ = e.DecodeData(&d)
 		t.stayEvent(e, attribute.Int("acs.item", d.Item), attribute.String("acs.item.outcome", d.Outcome), attribute.String("acs.note", d.Note))
+		t.waitClose(e, d)
 	case board.TypeTaskAssumed:
 		var a board.TaskAssumed
 		_ = e.DecodeData(&a)
@@ -410,12 +418,68 @@ func (t *taskTrace) taskAttrs() []attribute.KeyValue {
 	}
 }
 
+// closeInterrupt ends each wait of the stay: the wait on a task, and then the
+// waits for items in the order of their ids.
 func (t *taskTrace) closeInterrupt(e eventlog.Event) {
-	if t.interrupt == nil {
+	if t.interrupt != nil {
+		t.emit(t.interrupt, e)
+		t.interrupt = nil
+	}
+	for _, item := range slices.Sorted(maps.Keys(t.waits)) {
+		t.closeWait(e, item)
+	}
+}
+
+// closeWait ends the wait for the item with the id item.
+func (t *taskTrace) closeWait(e eventlog.Event, item int) {
+	if w := t.waits[item]; w != nil {
+		t.emit(w, e)
+		delete(t.waits, item)
+	}
+}
+
+// openWait opens the span of the wait for the item with the id of e.
+func (t *taskTrace) openWait(e eventlog.Event, name string, attrs []attribute.KeyValue) {
+	if t.waits == nil {
+		t.waits = map[int]*open{}
+	}
+	t.waits[e.Seq()] = &open{
+		id:     traceid.Span(t.trace, traceid.KindInterrupt, e.Seq()),
+		parent: t.stay.id,
+		name:   name,
+		start:  e.Time,
+		seq:    e.Seq(),
+		attrs:  attrs,
+	}
+}
+
+// waitOpen opens the span of the wait that the item of e starts, when its type
+// keeps a task in its status.
+func (t *taskTrace) waitOpen(e eventlog.Event, d board.ItemOpened) {
+	if t.stay == nil || !t.d.p.Profile.Items[d.Type].Keeps(d.Hold) {
 		return
 	}
-	t.emit(t.interrupt, e)
-	t.interrupt = nil
+	text := "acs.item.text"
+	if question, _ := t.d.p.Profile.QuestionType(); d.Type == question {
+		text = "acs.question"
+	}
+	t.openWait(e, d.Type, []attribute.KeyValue{
+		attribute.String("acs.actor", e.Actor),
+		attribute.Int("acs.event.start_seq", e.Seq()),
+		attribute.String(text, d.Args[profile.ItemTextArg]),
+	})
+}
+
+func (t *taskTrace) waitClose(e eventlog.Event, d board.ItemClosed) {
+	w := t.waits[d.Item]
+	if w == nil {
+		return
+	}
+	if _, answer := t.d.p.Profile.QuestionType(); d.Outcome == answer {
+		w.attrs = append(w.attrs, attribute.String("acs.answer", d.Note), attribute.String("acs.answer.actor", e.Actor))
+	}
+	w.attrs = append(w.attrs, attribute.Int("acs.event.end_seq", e.Seq()))
+	t.closeWait(e, d.Item)
 }
 
 // move records a change of the stay: the move into status to.
@@ -482,7 +546,10 @@ func (t *taskTrace) ask(e eventlog.Event, a board.TaskAsked) {
 		t.closeStay(e, "")
 		t.openStay(e, a.From)
 	}
-	t.closeInterrupt(e)
+	decision := a.Kind == profile.InterruptDecision
+	if !decision {
+		t.closeInterrupt(e)
+	}
 	attrs := []attribute.KeyValue{
 		attribute.String("acs.status", a.To),
 		attribute.String("acs.actor", e.Actor),
@@ -493,6 +560,11 @@ func (t *taskTrace) ask(e eventlog.Event, a board.TaskAsked) {
 	}
 	if a.BlockedBy != "" {
 		attrs = append(attrs, attribute.String("acs.blocked_by", a.BlockedBy))
+	}
+	if decision {
+		t.asked = e.Seq()
+		t.openWait(e, a.To, attrs)
+		return
 	}
 	t.interrupt = &open{
 		id:     traceid.Span(t.trace, traceid.KindInterrupt, e.Seq()),
@@ -505,8 +577,12 @@ func (t *taskTrace) ask(e eventlog.Event, a board.TaskAsked) {
 }
 
 func (t *taskTrace) answer(e eventlog.Event, a board.TaskAnswered) {
-	if t.interrupt != nil {
-		i := t.interrupt
+	i, asked := t.interrupt, 0
+	if i == nil {
+		asked = t.asked
+		i = t.waits[asked]
+	}
+	if i != nil {
 		if a.Answer != "" {
 			i.attrs = append(i.attrs, attribute.String("acs.answer", a.Answer))
 		}
@@ -514,7 +590,11 @@ func (t *taskTrace) answer(e eventlog.Event, a board.TaskAnswered) {
 			attribute.String("acs.answer.actor", e.Actor),
 			attribute.Int("acs.event.end_seq", e.Seq()),
 		)
-		t.closeInterrupt(e)
+		if asked != 0 {
+			t.closeWait(e, asked)
+		} else {
+			t.closeInterrupt(e)
+		}
 	}
 	if t.stay != nil && t.stay.name != a.To {
 		t.closeStay(e, "answer")

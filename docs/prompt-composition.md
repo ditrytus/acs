@@ -127,8 +127,8 @@ paragraph, the three ownership rules:
 
 - A status passes to a human: tell the human.
 - A status passes to an agent: the move's own action starts or wakes the
-  session. When `acs answer` or `acs move` prints `wake failed`, or an
-  `action.ran` in `acs wait` says `found` with a wake error, wake the
+  session. When `acs move` prints `wake failed`, `acs answer` says that it
+  could not deliver the pointer, or an `action.ran` in `acs wait` says `found` with a wake error, wake the
   session with a pointer.
 - A status passes to a status the coordinator itself owns: that is its
   move.
@@ -190,11 +190,9 @@ since these are not the same.
 
 Two workflows can generate the same entry for a status: the same text
 after the heading, and the same note. The prompt then holds one entry,
-under a heading that names both workflows: `### awaiting-decision
+under a heading that names both workflows: `### awaiting-task
 (delivery, operations)`. Two entries that differ stay apart, one for each
-workflow. The entry of the decision interrupt tells an agent that, when
-its question asks the human to move the task, the human answers first,
-which returns the task, and then moves it.
+workflow.
 
 ## Frontmatter
 
@@ -316,8 +314,7 @@ composed prompt.
   hash. When the role owns the task's current status,
   that prompt holds the status of the task's own workflow only, so a
   status that two workflows share does not make a session stale. When
-  the role does not own it, such as after a hand-over or while the task
-  waits on a question, that prompt holds the status that the session was
+  the role does not own it, such as after a hand-over, that prompt holds the status that the session was
   spawned into, in the task's workflow. A later move that wakes the
   session in a status of its role gives it that status instead. A session
   that `acs up` resumes, or starts fresh, while another role has the task

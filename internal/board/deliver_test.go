@@ -338,9 +338,7 @@ func TestAnAcknowledgementWithARouteDelivers(t *testing.T) {
 func TestOnlyTheOwnerOfTheCurrentStatusIsStarted(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
-	if _, err := f.p.AskTask(developer, Ask{ID: f.task, Text: "Which port?"}); err != nil {
-		t.Fatal(err)
-	}
+	mustMove(t, f.p, human, f.task, "review")
 	f.session(t, "architect", "", "workspace:3", 4242)
 	f.reject(t)
 	if f.b.startCalled || len(f.typed["workspace:3"]) != 1 {

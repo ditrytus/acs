@@ -81,6 +81,16 @@ acs assume ID TEXT
     The default no longer holds.
 ```
 
+### question
+
+```
+acs ask ID TEXT
+  TEXT: The facts in one or two lines, the options numbered, your recommendation.
+  Only another actor can give what you need, and no default is safe. Ask, then end your turn.
+  Close: acs withdraw ID SEQ NOTE
+    The question no longer applies.
+```
+
 ### in-progress (w)
 Owner: developer. developer's limit: 2 at a time.
 - hand-over, to done, open to developer: runs the check "make check"

@@ -18,7 +18,7 @@ last note: working on the tokenizer
 [32m  in-progress-to-blocked: -> blocked  (developer, coordinator)[0m
 [31m  in-progress-to-dropped: -> dropped  (human)[0m
 [31m       not now: only human can do in-progress-to-dropped (move to dropped); you are developer[0m
-[32m  ask -> awaiting-decision  (developer)[0m
+[32m  ask  (owner, project, human)[0m
 [32m  ask --blocked-by -> awaiting-task  (developer)[0m
 
 history:

@@ -75,9 +75,8 @@ func TestAHeldMoveIsInTheOptionsAndPassesWithForce(t *testing.T) {
 		}
 		for _, o := range p.Options(s, s.Tasks[id], a) {
 			held := strings.Contains(strings.Join(o.Blocked, "\n"), "held by the open item stop")
-			// The ask and the answer move a task away and back, so no item
-			// holds them.
-			if held != (o.Verb == "") {
+			// An ask or an answer is no move, and a transition can ignore holds.
+			if held != (o.Verb == "" && !o.Transition.IgnoresHolds) {
 				t.Errorf("%s: option %s %s: held = %v", a.Name, o.Verb, o.Transition.To, held)
 			}
 		}

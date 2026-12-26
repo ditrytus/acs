@@ -61,89 +61,122 @@ type answeredQuestionView struct {
 // taskNoteViews returns the notes, questions, answers and items of t and
 // the notes of its moves, oldest first, rendered through l. A move that no
 // actor wrote a note for is not there. A wait for a task is not a question. An
-// answer names a question only when it ends, or defers the end of, the wait of
-// that question. An answer that a limit deferred is there once, with the actor
-// who gave it; a later answer of the same deferral takes its place.
+// answer names a question only when it answers one. An answer that a limit
+// deferred in a log of an earlier version is there once, with the actor who
+// gave it; a later answer of the same deferral takes its place.
 func taskNoteViews(p *board.Project, t *board.Task, l linker) ([]taskNoteView, error) {
 	events, err := t.Events()
 	if err != nil {
 		return nil, err
 	}
-	askSeq := t.AskSequence()
-	var out []taskNoteView
-	// asked is the index in out of the question of the current wait, and
-	// deferred the index of the deferred answer of that wait. Each is -1 with
-	// none.
-	asked, deferred := -1, -1
-	var question *answeredQuestionView
-	// given is the text of the deferred answer, which the end of the wait
-	// repeats.
-	given := ""
-	endWait := func() { asked, deferred, question, given = -1, -1, nil, "" }
+	questionType, answer := p.Profile.QuestionType()
+	n := noteViews{t: t, l: l, asked: map[int]int{}}
+	// old is the id of the open question of a log of an earlier version, whose
+	// answer does not name it; deferred is the index of the deferred answer of
+	// that question, -1 with none, and given its text, which the end of the
+	// wait repeats.
+	old, deferred, given := 0, -1, ""
+	endWait := func() { old, deferred, given = 0, -1, "" }
 	for _, e := range events {
 		v := taskNoteView{Sequence: e.Seq(), Time: e.Time, Actor: e.Actor}
-		text := ""
 		switch e.ShortType() {
 		case board.TypeTaskNoted:
-			v.Kind, text = noteKindNote, board.EventBlock(e)
+			v.Kind = noteKindNote
+			n.add(v, board.EventBlock(e))
 		case board.TypeTaskMoved:
 			endWait()
 			var d board.TaskMoved
 			if e.DecodeData(&d) != nil || strings.TrimSpace(d.Note) == "" {
 				continue
 			}
-			v.Kind, text, v.Move = noteKindMove, d.Note, &notedMoveView{From: d.From, To: d.To}
+			v.Kind, v.Move = noteKindMove, &notedMoveView{From: d.From, To: d.To}
+			n.add(v, d.Note)
 		case board.TypeTaskAsked:
 			endWait()
 			var d board.TaskAsked
 			if e.DecodeData(&d) != nil || d.Kind != profile.InterruptDecision {
 				continue
 			}
-			v.Kind, text, v.State = noteKindQuestion, d.Question, questionUnanswered
-			// A forced move leaves the wait with no answer.
-			if e.Seq() == askSeq && t.Status == d.To {
-				v.State = questionOpen
-			}
-			asked = len(out)
-			question = &answeredQuestionView{Sequence: e.Seq(), LineHTML: renderInline(firstLine(d.Question), l)}
+			old = e.Seq()
+			n.question(v, d.Question)
 		case board.TypeTaskReturnDeferred:
 			var d board.TaskReturnDeferred
 			if e.DecodeData(&d) != nil || d.Answer == "" {
 				continue
 			}
 			if deferred >= 0 {
-				out = slices.Delete(out, deferred, deferred+1)
+				n.remove(deferred)
 			}
-			v.Kind, text, given, deferred = noteKindAnswer, d.Answer, d.Answer, len(out)
+			deferred, given = len(n.out), d.Answer
+			n.answer(v, old, d.Answer)
 		case board.TypeTaskAnswered:
 			var d board.TaskAnswered
-			if e.DecodeData(&d) != nil || d.Answer == "" || d.Answer == given {
-				endWait()
+			if e.DecodeData(&d) == nil && d.Answer != "" && d.Answer != given {
+				n.answer(v, old, d.Answer)
+			}
+			endWait()
+		case board.TypeItemClosed:
+			var d board.ItemClosed
+			if e.DecodeData(&d) != nil {
 				continue
 			}
-			v.Kind, text = noteKindAnswer, d.Answer
+			if _, asked := n.asked[d.Item]; asked && d.Outcome == answer {
+				n.answer(v, d.Item, d.Note)
+			}
 		case board.TypeTaskAssumed, board.TypeItemOpened:
 			i := t.Item(e.Seq())
 			if i == nil {
 				continue
 			}
-			v.Kind, text, v.State = i.Type, i.Text(), p.ItemState(i)
+			if i.Type == questionType {
+				n.question(v, i.Text())
+				continue
+			}
+			v.Kind, v.State = i.Type, p.ItemState(i)
 			v.ReasonHTML, v.ClosedBy = renderMarkdown(i.Note, l), namedCloser(p, i)
-		default:
-			continue
-		}
-		if v.Kind == noteKindAnswer && asked >= 0 {
-			v.Question = question
-			out[asked].State = questionAnswered
-		}
-		v.HTML = renderMarkdown(text, l)
-		out = append(out, v)
-		if e.ShortType() == board.TypeTaskAnswered {
-			endWait()
+			n.add(v, i.Text())
 		}
 	}
-	return out, nil
+	return n.out, nil
 }
+
+// noteViews builds the list of [taskNoteViews].
+type noteViews struct {
+	t   *board.Task
+	l   linker
+	out []taskNoteView
+	// asked is the index in out of each question, by the id of its item.
+	asked map[int]int
+}
+
+func (n *noteViews) add(v taskNoteView, text string) {
+	v.HTML = renderMarkdown(text, n.l)
+	n.out = append(n.out, v)
+}
+
+// question adds the question whose item has the id of v.
+func (n *noteViews) question(v taskNoteView, text string) {
+	v.Kind, v.State = noteKindQuestion, questionUnanswered
+	if i := n.t.Item(v.Sequence); i != nil && i.Open() {
+		v.State = questionOpen
+	}
+	n.asked[v.Sequence] = len(n.out)
+	n.add(v, text)
+}
+
+// answer adds the answer to the question with the id asked, which can be none.
+func (n *noteViews) answer(v taskNoteView, asked int, text string) {
+	v.Kind = noteKindAnswer
+	if i, ok := n.asked[asked]; ok {
+		n.out[i].State = questionAnswered
+		item := n.t.Item(asked)
+		v.Question = &answeredQuestionView{Sequence: asked, LineHTML: renderInline(firstLine(item.Text()), n.l)}
+	}
+	n.add(v, text)
+}
+
+// remove takes the entry at index k out of the list. Only an answer is removed.
+func (n *noteViews) remove(k int) { n.out = slices.Delete(n.out, k, k+1) }
 
 // firstLine returns the first line of s that is not blank, without the marks
 // of a heading.

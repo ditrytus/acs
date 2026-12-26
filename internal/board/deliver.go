@@ -240,6 +240,10 @@ func (p *Project) route(item *Item, to string) (profile.ItemRoute, bool) {
 			}
 		}
 	}
+	// The pointer of a resume, which no outcome names.
+	if to == profile.ActorOwner {
+		return profile.ItemRoute{To: to}, true
+	}
 	return profile.ItemRoute{}, false
 }
 

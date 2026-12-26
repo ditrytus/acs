@@ -15,7 +15,7 @@ Feature: the new dashboard as an installed app
   Scenario: the badge does not follow the filters
     Given a task "Asked" in development with an open question "Which port?"
     And the new dashboard is open
-    When the human unticks "awaiting-decision" in the Status block
+    When the human unticks "in-development" in the Status block
     Then the list shows 0 rows
     And the app's badge is still 1
 

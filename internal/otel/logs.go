@@ -99,6 +99,14 @@ func (t *taskTrace) spanBefore(e eventlog.Event) ([8]byte, bool) {
 		if t.interrupt != nil {
 			return t.interrupt.id, true
 		}
+		if w := t.waits[t.asked]; w != nil {
+			return w.id, true
+		}
+	case board.TypeItemClosed:
+		var d board.ItemClosed
+		if e.DecodeData(&d) == nil && t.waits[d.Item] != nil {
+			return t.waits[d.Item].id, true
+		}
 	case board.TypeSessionEnded, board.TypeSessionStopped, board.TypeSessionPromptQueued, board.TypeSessionWaiting:
 		var d struct {
 			SessionID string `json:"session_id"`
@@ -144,8 +152,11 @@ func (t *taskTrace) spanAfter(e eventlog.Event) [8]byte {
 		if s := t.openSession(e.Actor, d.SessionID); s != nil {
 			return s.innermost()
 		}
-	case board.TypeTaskAsked:
-		if t.interrupt != nil {
+	case board.TypeTaskAsked, board.TypeItemOpened:
+		if w := t.waits[e.Seq()]; w != nil {
+			return w.id
+		}
+		if t.interrupt != nil && e.ShortType() == board.TypeTaskAsked {
 			return t.interrupt.id
 		}
 	}

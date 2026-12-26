@@ -214,11 +214,6 @@ Then(
   },
 );
 
-Then('the history has a line that says that the return waits, with the reason', async ({ world }) => {
-  await world.notesHistory.expectLineWith('deferred the return');
-  await world.notesHistory.expectLineWith('limit in-flight is full');
-});
-
 Then('the box of the question is empty', async ({ world }) => {
   await world.nextCards.expectBox('question', '');
 });

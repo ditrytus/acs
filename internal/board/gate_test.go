@@ -215,7 +215,10 @@ func TestTheEventTypesOfTheGateAreTheOnesTheFoldKeeps(t *testing.T) {
 	}
 	// [State.apply] keeps every old event.
 	for name, value := range values {
-		if legacyEvent(value) {
+		e := eventlog.Event{Type: eventlog.TypePrefix + value, Data: []byte(`{"kind":"decision"}`)}
+		if old, err := legacyEvent(e, &Task{}); err != nil {
+			t.Fatal(err)
+		} else if old {
 			kept[name] = true
 		}
 	}

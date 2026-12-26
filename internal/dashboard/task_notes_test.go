@@ -47,6 +47,7 @@ func detailOf(t *testing.T, s *Server, id string) (d struct {
 
 func TestTaskDetailNotes(t *testing.T) {
 	p, _, id := fixture(t)
+	p.Profile.Legacy = map[string]string{profile.LegacyQuestion: "question"}
 	human := board.Actor{Name: "human"}
 	developer := board.Actor{Name: "developer", Session: "sess-1"}
 	ok := func(err error) {
@@ -219,7 +220,7 @@ func TestTaskNoteViews(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			p, _, id := fixture(t)
 			// The log of a case can hold the events of an earlier version.
-			p.Profile.Legacy = map[string]string{profile.LegacyAssumption: "assumption"}
+			p.Profile.Legacy = map[string]string{profile.LegacyAssumption: "assumption", profile.LegacyQuestion: "question"}
 			s := newTestServer(t, p)
 			before := len(detailOf(t, s, id).Notes)
 			if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {

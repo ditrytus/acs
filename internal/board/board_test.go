@@ -518,98 +518,45 @@ func TestOptions(t *testing.T) {
 	}
 }
 
-func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
+func TestAQuestionKeepsTheTaskInItsStatusUntilItsAnswer(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
-	p.spawnBackend = b
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 
-	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "which approach?"}); err == nil {
-		t.Fatal("only the owner of in-progress, the developer, must be able to ask")
+	if _, err := p.AskTask(Actor{Name: "reviewer"}, Ask{ID: task.ID, Text: "which approach?", Session: task.ID}); err == nil {
+		t.Fatal("the reviewer is neither the owner nor a session of the project")
 	}
-	asked, err := p.AskTask(developer, Ask{ID: task.ID, Text: "which approach?"})
+	asked, err := p.AskTask(developer, Ask{ID: task.ID, Text: "which approach?", Session: task.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if asked.Status != "awaiting-decision" || asked.ReturnTo != "in-progress" || asked.LastNote != "which approach?" {
-		t.Fatalf("asked task = %+v", asked)
+	if asked.Status != "in-progress" || asked.ReturnTo != "" || len(p.HeldBy(asked)) != 1 {
+		t.Fatalf("asked task = %+v, held by %v", asked, p.HeldBy(asked))
 	}
 
-	if _, err := p.AnswerTask(developer, Answer{ID: task.ID, Text: "approach B"}); err == nil {
+	if _, err := p.AnswerTask(developer, Answer{ID: task.ID, Text: "approach B", Session: task.ID}); err == nil {
 		t.Fatal("only the coordinator, or a human, must be able to answer")
 	}
 	answered, err := p.AnswerTask(coordinator, Answer{ID: task.ID, Text: "approach B"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if answered.Status != "in-progress" || answered.ReturnTo != "" || answered.LastNote != "approach B" {
+	if answered.Status != "in-progress" || len(p.HeldBy(answered)) != 0 || answered.Items[0].Note != "approach B" {
 		t.Fatalf("answered task = %+v", answered)
 	}
-
-	// ACS-140: the answer runs in-progress's own agent.spawn, exactly as a
-	// transition into it would, before the final task.answered.
-	events := answered.events
-	if len(events) < 2 || events[len(events)-1].ShortType() != TypeTaskAnswered {
-		t.Fatalf("last event = %+v, want task.answered", events[len(events)-1])
-	}
-	var d ActionRan
-	if err := events[len(events)-2].DecodeData(&d); err != nil || d.Action != "agent.spawn" || !d.Pass || d.Spawned != "started" {
-		t.Errorf("second-to-last event = %+v (%+v), want a passing, started agent.spawn", events[len(events)-2], d)
-	}
 }
 
-func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
+func TestAQuestionCanBeAskedInATodoStatus(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	mustMove(t, p, coordinator, task.ID, "in-progress")
-
-	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "why?"}); err == nil ||
-		!strings.Contains(err.Error(), "move a task to awaiting-decision") {
-		t.Errorf("ask err = %v, want it to name awaiting-decision", err)
-	}
-
-	mustAsk(t, p, developer, task.ID, "why?")
-	if _, err := p.AnswerTask(developer, Answer{ID: task.ID, Text: "because"}); err == nil ||
-		!strings.Contains(err.Error(), "move a task to in-progress") {
-		t.Errorf("answer err = %v, want it to name in-progress", err)
-	}
-}
-
-func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
-	t.Parallel()
-	p := personal(t)
-	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
-	task := mustCreate(t, p, "work")
-	mustMove(t, p, coordinator, task.ID, "in-progress")
-
-	asked, err := p.AskTask(human, Ask{ID: task.ID, Text: "why?"})
+	asked, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "why?"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var askedData TaskAsked
-	if err := asked.events[len(asked.events)-1].DecodeData(&askedData); err != nil || !askedData.Override {
-		t.Errorf("ask override not recorded: %+v, %v", askedData, err)
-	}
-
-	answered, err := p.AnswerTask(human, Answer{ID: task.ID, Text: "because"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var answeredData TaskAnswered
-	if err := answered.events[len(answered.events)-1].DecodeData(&answeredData); err != nil || !answeredData.Override {
-		t.Errorf("answer override not recorded: %+v, %v", answeredData, err)
-	}
-}
-
-func TestAskOnlyFromAnActiveStatus(t *testing.T) {
-	t.Parallel()
-	p := personal(t)
-	task := mustCreate(t, p, "work")
-	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "why?"}); err == nil || !strings.Contains(err.Error(), "not active") {
-		t.Errorf("err = %v, want a refusal because new is not active", err)
+	if asked.Status != "new" || len(p.HeldBy(asked)) != 1 {
+		t.Errorf("asked task = %+v", asked)
 	}
 }
 

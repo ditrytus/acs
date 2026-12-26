@@ -164,9 +164,6 @@ type savedTask struct {
 	StayCount                         int
 	LastNote, ReturnTo, WaitingOn     string
 
-	HasDeferred bool
-	Deferred    DeferredReturn
-
 	PriorityTouched bool
 
 	WaitingSince                                               time.Time
@@ -189,7 +186,6 @@ type savedFacts struct {
 	LastSeq  int
 	LastTime time.Time
 
-	Ask  savedAsk
 	Note string
 
 	Failed []savedFailed
@@ -211,11 +207,6 @@ type savedSpawn struct {
 	Result                                             string
 	Seq                                                int
 	SpawnedAt, ClosedAt                                time.Time
-}
-
-type savedAsk struct {
-	Seq                   int
-	Actor, Question, Kind string
 }
 
 type savedApproval struct {
@@ -302,9 +293,6 @@ func mirrorTask(t *Task) savedTask {
 	if t.Priority != nil {
 		m.HasPriority, m.Priority = true, *t.Priority
 	}
-	if t.Deferred != nil {
-		m.HasDeferred, m.Deferred = true, *t.Deferred
-	}
 	for _, kind := range slices.Sorted(maps.Keys(t.Approvals)) {
 		a := t.Approvals[kind]
 		m.Approvals = append(m.Approvals, savedApproval{Kind: kind, Given: a.Given, Stale: a.Stale, Staled: a.Staled})
@@ -323,7 +311,6 @@ func mirrorTask(t *Task) savedTask {
 func mirrorFacts(f *eventFacts) savedFacts {
 	m := savedFacts{
 		HasLast: f.hasLast, LastSeq: f.lastSeq, LastTime: f.lastTime,
-		Ask:  savedAsk{Seq: f.ask.seq, Actor: f.ask.actor, Question: f.ask.question, Kind: f.ask.kind},
 		Note: f.note,
 	}
 	for _, x := range f.failed {
@@ -342,7 +329,6 @@ func mirrorFacts(f *eventFacts) savedFacts {
 func (m savedFacts) facts() eventFacts {
 	f := eventFacts{
 		hasLast: m.HasLast, lastSeq: m.LastSeq, lastTime: m.LastTime,
-		ask:  askFact{seq: m.Ask.Seq, actor: m.Ask.Actor, question: m.Ask.Question, kind: m.Ask.Kind},
 		note: m.Note,
 	}
 	for _, x := range m.Failed {
@@ -425,10 +411,6 @@ func (m savedTask) task() *Task {
 	if m.HasPriority {
 		p := m.Priority
 		t.Priority = &p
-	}
-	if m.HasDeferred {
-		d := m.Deferred
-		t.Deferred = &d
 	}
 	for _, a := range m.Approvals {
 		t.Approvals[a.Kind] = &taskApproval{Given: a.Given, Stale: a.Stale, Staled: a.Staled}

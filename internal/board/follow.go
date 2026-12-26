@@ -195,10 +195,6 @@ func (t *Task) clone() *Task {
 		n := *t.Priority
 		c.Priority = &n
 	}
-	if t.Deferred != nil {
-		d := *t.Deferred
-		c.Deferred = &d
-	}
 	return &c
 }
 

@@ -39,19 +39,18 @@ workflows:
       in-progress:       {category: active, owner: developer, instance: reuse}
       review:            {category: active, owner: human}
       blocked:           {category: frozen, owner: human}
-      awaiting-decision: {category: frozen, interrupt: decision}
       awaiting-task:     {category: frozen, interrupt: task}
       done:              {category: done,   final: true}
       dropped:           {category: done,   final: true}
     transitions:
       start:      {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
-      drop:       {from: new, to: dropped, restrict: human}
+      drop:       {from: new, to: dropped, restrict: human, ignores_holds: true}
       hand-over:  {from: in-progress, to: review, restrict: developer, actions: [tracker-push]}
-      block:      {from: in-progress, to: blocked, restrict: [developer, coordinator]}
+      block:      {from: in-progress, to: blocked, restrict: [developer, coordinator], ignores_holds: true}
       unblock:    {from: blocked, to: in-progress, restrict: [coordinator, human]}
       # Both fire from review: accept-on-merge wins if a PR is merged and
       # also has a fresh comment at once, because its order is the lower
       # of the two.
       accept-on-merge:     {from: review, to: done, restrict: human, on: pr-merged, order: 1}
       send-back-on-review: {from: review, to: in-progress, restrict: human, on: review-submitted, order: 2}
-      abandon:    {from: in-progress, to: dropped, restrict: human}
+      abandon:    {from: in-progress, to: dropped, restrict: human, ignores_holds: true}

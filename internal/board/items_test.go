@@ -2,6 +2,7 @@ package board
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -170,7 +171,7 @@ func TestASavedStateOfAnotherLegacyMapIsNotUsed(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	p.Profile.Legacy = legacyAssumptions
-	if !p.sameLegacy(SavedHeader{Legacy: map[string]string{profile.LegacyAssumption: assumptionType}}) {
+	if !p.sameLegacy(SavedHeader{Legacy: maps.Clone(legacyAssumptions)}) {
 		t.Error("a state of the same map must be used")
 	}
 	if p.sameLegacy(SavedHeader{Legacy: map[string]string{profile.LegacyAssumption: "default"}}) {

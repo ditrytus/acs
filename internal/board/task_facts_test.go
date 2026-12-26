@@ -18,21 +18,6 @@ func noteFromEvents(events []eventlog.Event) string {
 	return ""
 }
 
-// askFromEvents is what [lastAsk] must give, read from raw events.
-func askFromEvents(events []eventlog.Event) (int, string, string, string) {
-	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].ShortType() != TypeTaskAsked {
-			continue
-		}
-		var d TaskAsked
-		if err := events[i].DecodeData(&d); err != nil {
-			continue
-		}
-		return events[i].Seq(), events[i].Actor, d.Question, d.Kind
-	}
-	return 0, "", "", ""
-}
-
 func sameValue(t *testing.T, where string, got, want any) {
 	t.Helper()
 	if path, a, b, same := diffValue(reflect.ValueOf(got), reflect.ValueOf(want), "", func(string) bool { return false }); !same {
@@ -50,12 +35,6 @@ func checkReaders(t *testing.T, p *Project, where string, s *State, raw map[stri
 		at := where + " " + id
 
 		sameValue(t, at+": the sessions", sessionViews(task), sessionViewsOf(events))
-
-		seq, actor, question, kind := task.LastAsk()
-		wseq, wactor, wquestion, wkind := askFromEvents(events)
-		if seq != wseq || actor != wactor || question != wquestion || kind != wkind {
-			t.Fatalf("%s: the last ask is %d %q %q %q, want %d %q %q %q", at, seq, actor, question, kind, wseq, wactor, wquestion, wkind)
-		}
 
 		if note, want := lastVisibleNote(task), noteFromEvents(events); note != want {
 			t.Fatalf("%s: the last note is %q, want %q", at, note, want)

@@ -2,6 +2,7 @@ package board
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"sort"
 	"time"
@@ -49,10 +50,8 @@ type TaskView struct {
 	After     []string `json:"after,omitempty" yaml:"after,omitempty"`
 	AwaitedBy []string `json:"awaited_by,omitempty" yaml:"awaited_by,omitempty"`
 
-	// ReturnDeferred says that the task's return from its interrupt is
-	// deferred until a slot of the owner frees ([Task.Deferred]); empty
-	// when it is not.
-	ReturnDeferred string `json:"return_deferred,omitempty" yaml:"return_deferred,omitempty"`
+	// Waits lists the open items that keep the task in its status.
+	Waits []WaitView `json:"waits,omitempty" yaml:"waits,omitempty"`
 
 	LastNote string `json:"last_note,omitempty" yaml:"last_note,omitempty"`
 
@@ -240,7 +239,7 @@ type TaskStale struct {
 type TransitionView struct {
 	Name     string   `json:"name,omitempty" yaml:"name,omitempty"`
 	Verb     string   `json:"verb,omitempty" yaml:"verb,omitempty"`
-	To       string   `json:"to" yaml:"to"`
+	To       string   `json:"to,omitempty" yaml:"to,omitempty"`
 	Restrict []string `json:"restrict,omitempty" yaml:"restrict,omitempty"`
 	On       string   `json:"on,omitempty" yaml:"on,omitempty"`
 	Blocked  []string `json:"blocked,omitempty" yaml:"blocked,omitempty"`
@@ -291,33 +290,33 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) (TaskView, error) {
 func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView, error) {
 	st := p.Status(t)
 	v := TaskView{
-		ID:             t.ID,
-		Title:          t.Title,
-		Type:           t.Type,
-		Workflow:       t.Workflow,
-		Status:         t.Status,
-		Category:       st.Category,
-		Priority:       t.Priority,
-		Owner:          st.Owner,
-		Since:          t.Since,
-		Workdir:        t.Workdir,
-		Branch:         t.Branch,
-		BranchFrom:     t.BranchFrom,
-		BlockedBy:      append([]string(nil), t.BlockedBy...),
-		Blocks:         s.Blocks(t.ID),
-		WaitsFor:       p.openBlockers(s, t),
-		StackedOn:      t.StackedOn,
-		StackedBy:      s.StackedBy(t.ID),
-		After:          append([]string(nil), t.After...),
-		AwaitedBy:      s.AwaitedBy(t.ID),
-		ReturnDeferred: p.ReturnDeferredText(s, t),
-		LastNote:       t.LastNote,
-		Undelivered:    p.Undelivered(t),
-		Links:          t.Links,
-		Labels:         t.Labels,
-		Emoji:          TaskEmoji(t.ID, t.Labels),
-		Sessions:       p.SessionViews(t),
-		Body:           t.Body,
+		ID:          t.ID,
+		Title:       t.Title,
+		Type:        t.Type,
+		Workflow:    t.Workflow,
+		Status:      t.Status,
+		Category:    st.Category,
+		Priority:    t.Priority,
+		Owner:       st.Owner,
+		Since:       t.Since,
+		Workdir:     t.Workdir,
+		Branch:      t.Branch,
+		BranchFrom:  t.BranchFrom,
+		BlockedBy:   append([]string(nil), t.BlockedBy...),
+		Blocks:      s.Blocks(t.ID),
+		WaitsFor:    p.openBlockers(s, t),
+		StackedOn:   t.StackedOn,
+		StackedBy:   s.StackedBy(t.ID),
+		After:       append([]string(nil), t.After...),
+		AwaitedBy:   s.AwaitedBy(t.ID),
+		Waits:       p.WaitViews(t),
+		LastNote:    t.LastNote,
+		Undelivered: p.Undelivered(t),
+		Links:       t.Links,
+		Labels:      t.Labels,
+		Emoji:       TaskEmoji(t.ID, t.Labels),
+		Sessions:    p.SessionViews(t),
+		Body:        t.Body,
 	}
 	if base, ok := s.Tasks[t.StackedOn]; ok {
 		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status
@@ -959,11 +958,29 @@ func sessionViewsFrom(hooks []*hookSession, spawns []*spawnRecord) []SessionView
 	return out
 }
 
-// ReturnDeferredText says when the deferred return of t will run, in state s,
-// or is "" if t has no deferred return.
-func (p *Project) ReturnDeferredText(s *State, t *Task) string {
-	if t.Deferred == nil {
-		return ""
+// A WaitView is one open item that keeps a task in its status.
+type WaitView struct {
+	Item int    `json:"item" yaml:"item"`
+	Type string `json:"type" yaml:"type"`
+	// Mark is [profile.ItemShow.Mark] of the type.
+	Mark string `json:"mark,omitempty" yaml:"mark,omitempty"`
+}
+
+// Words is the mark of the item, or "waits" when its type has none.
+func (w WaitView) Words() string { return cmp.Or(w.Mark, "waits") }
+
+// String says that the task waits, and for which item.
+func (w WaitView) String() string { return fmt.Sprintf("%s (%s #%d)", w.Words(), w.Type, w.Item) }
+
+// WaitViews returns the open items that keep t in its status.
+func (p *Project) WaitViews(t *Task) []WaitView {
+	var out []WaitView
+	for _, i := range p.HeldBy(t) {
+		w := WaitView{Item: i.Seq, Type: i.Type}
+		if typ := p.Profile.Items[i.Type]; typ != nil {
+			w.Mark = typ.Show.Mark
+		}
+		out = append(out, w)
 	}
-	return "returns to " + t.ReturnTo + " " + p.returnsWhen(s, t)
+	return out
 }

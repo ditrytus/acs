@@ -499,16 +499,17 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // An event whose actor is caller is never waking, whatever its kind: it is
 // caller's own last move, not something for caller to wake up to.
 //
-// Waking: a task moved; a question asked or answered; an item closed with an
-// outcome that objects to it, such as the rejection of an assumption; the
+// Waking: a task moved; a question asked or answered; an item that keeps a task
+// in its status opened or closed, which starts or ends a wait; an item closed
+// with an outcome that objects to it, such as the rejection of an assumption; the
 // first failed delivery of a pointer; a task created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
 // action.ran of agent.spawn whose result is bare "found" — agent.spawn
-// (ACS-140) already tried to wake that session itself and either could not
+// already tried to wake that session itself and either could not
 // (WakeError names why) or ran on a backend with no way to try at all, so
 // the caller still needs to notice and wake it by hand; a note on a task
-// whose status category is active or whose status is an interrupt; a
+// whose status category is active, whose status is an interrupt or which waits; a
 // session.stopped that [Project.stoppedIsWaking] finds so; a task.edited
 // that changes the title, the body or the blockers of a task whose status
 // category is not todo; session.unwatched
@@ -516,7 +517,7 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
-// hand), task.linked, item.opened, any other item.closed, an item.delivered
+// hand), task.linked, any other item.opened or item.closed, an item.delivered
 // that is not a first failure, a prompt acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
@@ -530,8 +531,14 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
 		TypeTaskAssumptionRejected, TypeSessionWaiting, TypeSessionUnwatched:
 		return true, nil
+	case TypeItemOpened:
+		return p.holdsItsTask(s, e.Subject, e.Seq()), nil
 	case TypeItemClosed:
-		return p.objects(s, e), nil
+		var d ItemClosed
+		if err := e.DecodeData(&d); err != nil {
+			return false, nil
+		}
+		return p.objects(s, e) || p.holdsItsTask(s, e.Subject, d.Item), nil
 	case TypeItemDelivered:
 		return firstFailure(s, e), nil
 	case TypeSessionEnded:
@@ -554,7 +561,7 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 			return false, nil
 		}
 		st := p.Status(t)
-		return st.Category == profile.CategoryActive || st.Interrupt != "", nil
+		return st.Category == profile.CategoryActive || st.Interrupt != "" || p.waits(t), nil
 	case TypeSessionStopped:
 		return p.stoppedIsWaking(s, e)
 	case TypeTaskEdited:
@@ -572,6 +579,17 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 	}
 }
 
+// holdsItsTask reports whether the item seq of the task id is of a type that
+// keeps a task in its status: such an item opens or ends a wait.
+func (p *Project) holdsItsTask(s *State, id string, seq int) bool {
+	t := s.Tasks[id]
+	if t == nil {
+		return false
+	}
+	i := t.Item(seq)
+	return i != nil && p.Profile.Items[i.Type].Keeps(i.Hold)
+}
+
 // taskCategoryIs reports whether the task named subject is, in s, in a
 // status of the given category. A subject that names no task is not.
 func (p *Project) taskCategoryIs(s *State, subject, category string) bool {
@@ -584,8 +602,8 @@ func (p *Project) taskCategoryIs(s *State, subject, category string) bool {
 // project-scope session's own stop), it is waking outright, the same as any
 // other event with no task. On a task, it is waking only if the task is
 // still in a status that e's own actor — the stopped session's agent type —
-// owns, and no task.moved or task.asked by that same actor landed on the
-// task after e.
+// owns, the task does not wait, and no task.moved or task.asked by that same
+// actor landed on the task after e.
 //
 // A hand-over moves the task away from the agent type that owned it (or
 // into an interrupt status, which no agent type owns), so a session that
@@ -609,7 +627,7 @@ func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) (bool, error) {
 		return true, nil
 	}
 	t, ok := s.Tasks[e.Subject]
-	if !ok || p.Status(t).Owner != e.Actor {
+	if !ok || p.Status(t).Owner != e.Actor || len(p.HeldBy(t)) > 0 {
 		return false, nil
 	}
 	events, err := t.Events()

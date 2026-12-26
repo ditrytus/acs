@@ -108,7 +108,7 @@ Feature: the detail of the new dashboard has a Map tab with what the task waits 
   Scenario: the pill of a row follows the category of its status
     Given a task "Active" in in-development
     And a task "Fresh" in new
-    And a task "Frozen" in development with an open question "Which port?"
+    And a task "Frozen" in in-development that waits for "Active"
     And a task "Finished" in done
     And a task "Drafted" in draft
     When the human opens the new dashboard

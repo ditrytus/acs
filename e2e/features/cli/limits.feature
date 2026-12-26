@@ -28,13 +28,18 @@ Feature: a limit over a set of statuses
     When the human starts "Second"
     Then "Second" is in in-development
 
-  Scenario: a return from a question into a full set is deferred, and runs when the set has room
+  Scenario: a waiting task frees its slot
+    Given a task "First" that asked a question from in-development
+    And a task "Second" in new
+    When the coordinator starts "Second"
+    Then "Second" is in in-development
+
+  Scenario: an answered task resumes past a full limit
     Given a task "First" that asked a question from in-development
     And a task "Second" in in-development
     When the coordinator answers the question of "First"
-    Then "First" still waits, and says that it returns when the limit frees
-    When "Second" moves to human-review
-    Then "First" is in in-development
+    Then "First" does not wait
+    And the limit holds 2 of 1 tasks
 
   Scenario: a triggered move into a full set waits for a later poll
     Given a task "First" in human-review whose trigger for a conflict fires

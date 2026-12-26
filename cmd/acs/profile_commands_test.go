@@ -30,8 +30,13 @@ func TestAProfileCannotNameACommandOrAFlagOfTheEngine(t *testing.T) {
 		return err.Error()
 	}
 	flags := map[string]bool{"-C": true, "-h": true, "--help": true}
+	// A type can name the command ask, to say which type acs ask opens. It then
+	// needs an outcome with the command answer.
+	if want := `needs an outcome with the command "answer"`; !strings.Contains(refusal("command", "ask"), want) {
+		t.Errorf("a command ask: want %q", want)
+	}
 	for _, c := range append([]command{{name: "help"}}, commands...) {
-		if want := `"` + c.name + `" is a command of the engine`; !strings.Contains(refusal("command", c.name), want) {
+		if want := `"` + c.name + `" is a command of the engine`; c.name != "ask" && !strings.Contains(refusal("command", c.name), want) {
 			t.Errorf("a command %q: want %q", c.name, want)
 		}
 		for _, m := range usageFlag.FindAllStringSubmatch(c.args, -1) {
@@ -60,7 +65,7 @@ func TestAShortCommandTakesItsUsageFromTheType(t *testing.T) {
 	}}}
 	var got []string
 	for _, short := range prof.ShortCommands() {
-		c := shortCommand(prof, short)
+		c := shortCommand(prof, []profile.ShortCommand{short})
 		got = append(got, c.name+" "+c.args)
 	}
 	want := []string{
@@ -130,10 +135,10 @@ func TestAShortCommandKeepsTheNoteAndTheAnswer(t *testing.T) {
 	}
 
 	// The profile on disk has no such type, so the command comes from p.
-	reply := closeCommand(&profile.ItemType{
+	reply := closeCommand(&profile.Profile{Items: map[string]*profile.ItemType{"assumption": {
 		Response: profile.ItemResponseText,
 		Outcomes: map[string]profile.ItemOutcome{"acknowledge": {Command: "reply"}},
-	}, profile.ShortCommand{Name: "reply", Type: "assumption", Outcome: "acknowledge"})
+	}}}, []profile.ShortCommand{{Name: "reply", Type: "assumption", Outcome: "acknowledge"}})
 	asked, other := open("assumption"), open("assumption")
 	if err := reply.run(root, []string{task.ID, asked, other}); err != nil {
 		t.Fatal(err)

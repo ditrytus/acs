@@ -36,6 +36,11 @@ func TestValidateItems(t *testing.T) {
 		{"an unknown actor", "remark", func(t *ItemType) { t.Open.Restrict = Actors{"nobody"} }, nil, "not an agent type"},
 		{"no outcome", "remark", func(t *ItemType) { t.Outcomes = nil }, nil, "no outcome"},
 		{"a kind of argument", "remark", func(t *ItemType) { t.Args = map[string]ItemArg{"at": {Kind: "time"}} }, nil, "not implemented"},
+		{"the command ask with no argument text", "remark", func(t *ItemType) {
+			t.Open.Command = CommandAsk
+			t.Outcomes = map[string]ItemOutcome{"seen": {Restrict: Actors{ActorHuman}, Command: CommandAnswer}}
+		}, nil, `the command "ask" needs the argument text`},
+		{"a mark of two lines", "remark", func(t *ItemType) { t.Show.Mark = "waits\nlong" }, nil, "must be one line"},
 		{"a response", "remark", func(t *ItemType) { t.Response = "choice" }, nil, "not implemented"},
 		{"a hold of the current status", "remark", func(t *ItemType) { t.Holds = []Hold{{Leave: &StatusSet{Current: true}}} }, nil, ""},
 		{"a hold with no key", "remark", func(t *ItemType) { t.Holds = []Hold{{}} }, nil, "one of leave and enter"},
@@ -44,7 +49,7 @@ func TestValidateItems(t *testing.T) {
 		{"a hold of no status", "remark", func(t *ItemType) { t.Holds = []Hold{{Leave: &StatusSet{}}} }, nil, "is empty"},
 		{"a choice of the hold without holds", "remark", func(t *ItemType) { t.Open.Hold = ItemHoldOpener }, nil, "holds nothing"},
 		{"another choice of the hold", "remark", func(t *ItemType) { t.Open.Hold = "human" }, nil, "not implemented"},
-		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"question": "remark"}, "not implemented"},
+		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"blocked_by": "remark"}, "not implemented"},
 		{"legacy names no type", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "gone"}, "not a type"},
 		{"a route with no to", "remark", route(ItemRoute{}), nil, "has no to"},
 		{"a route to twice", "remark", route(ItemRoute{To: ActorOwner}, ItemRoute{To: ActorOwner}), nil, "there twice"},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -37,9 +38,9 @@ func profileCommand(dir, name string) (c command, found bool, err error) {
 	if err != nil {
 		return command{}, false, err
 	}
-	for _, short := range prof.ShortCommands() {
-		if short.Name == name {
-			return shortCommand(prof, short), true, nil
+	for _, shared := range byName(prof.ShortCommands()) {
+		if shared[0].Name == name {
+			return shortCommand(prof, shared), true, nil
 		}
 	}
 	return command{}, false, nil
@@ -58,8 +59,12 @@ func writeProfileCommands(w io.Writer, dir string) {
 		return
 	}
 	var list []command
-	for _, short := range prof.ShortCommands() {
-		list = append(list, shortCommand(prof, short))
+	for _, shared := range byName(prof.ShortCommands()) {
+		// The engine lists ask and answer itself.
+		if name := shared[0].Name; name == profile.CommandAsk || name == profile.CommandAnswer {
+			continue
+		}
+		list = append(list, shortCommand(prof, shared))
 	}
 	if len(list) > 0 {
 		fmt.Fprintln(w, "\nCommands of the profile:")
@@ -67,14 +72,31 @@ func writeProfileCommands(w io.Writer, dir string) {
 	}
 }
 
-// shortCommand is the command that short names, with its usage from the type of
-// items.
-func shortCommand(prof *profile.Profile, short profile.ShortCommand) command {
-	typ := prof.Items[short.Type]
-	if short.Outcome == "" {
-		return openCommand(typ, short)
+// byName groups shorts by the name of the command, in the order of the first
+// of each name. Several types can name one command that closes an item with a
+// note.
+func byName(shorts []profile.ShortCommand) [][]profile.ShortCommand {
+	var out [][]profile.ShortCommand
+	at := map[string]int{}
+	for _, short := range shorts {
+		k, ok := at[short.Name]
+		if !ok {
+			k = len(out)
+			at[short.Name] = k
+			out = append(out, nil)
+		}
+		out[k] = append(out[k], short)
 	}
-	return closeCommand(typ, short)
+	return out
+}
+
+// shortCommand is the command that the shorts of one name make, with its usage
+// from the type of items.
+func shortCommand(prof *profile.Profile, shorts []profile.ShortCommand) command {
+	if shorts[0].Outcome == "" {
+		return openCommand(prof.Items[shorts[0].Type], shorts[0])
+	}
+	return closeCommand(prof, shorts)
 }
 
 // openCommand opens an item of a type. The argument text of the type is the
@@ -126,8 +148,11 @@ func openCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 // item when the outcome needs a note, or when the close gives an answer as
 // text: a number after that item's SEQ is then a part of the text. Every other
 // command closes the items that its arguments name, or every open one,
-// and takes a NOTE after a single SEQ.
-func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
+// and takes a NOTE after a single SEQ. With shorts of several types, the item
+// that SEQ names says which type closes it.
+func closeCommand(prof *profile.Profile, shorts []profile.ShortCommand) command {
+	short := shorts[0]
+	typ := prof.Items[short.Type]
 	o := typ.Outcomes[short.Outcome]
 	required := o.NoteRequired()
 	one := typ.ClosesOne(short.Outcome)
@@ -138,7 +163,7 @@ func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 	c := command{
 		name:    short.Name,
 		args:    typ.CloseUsage(short.Outcome, true),
-		summary: fmt.Sprintf("Close an item of the type %s with the outcome %s (%s)", short.Type, short.Outcome, strings.Join(o.Restrict, ", ")),
+		summary: fmt.Sprintf("Close an item of the type %s with the outcome %s (%s)", typeNames(shorts), short.Outcome, strings.Join(o.Restrict, ", ")),
 	}
 	usageError := errors.New("usage: acs " + c.name + " " + c.args)
 	c.run = func(dir string, args []string) error {
@@ -169,6 +194,25 @@ func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 		if err != nil {
 			return err
 		}
+		if len(shorts) > 1 {
+			s, err := p.State()
+			if err != nil {
+				return err
+			}
+			t, err := s.Task(pos[0])
+			if err != nil {
+				return err
+			}
+			item := t.Item(seqs[0])
+			k := -1
+			if item != nil {
+				k = slices.IndexFunc(shorts, func(sh profile.ShortCommand) bool { return sh.Type == item.Type })
+			}
+			if k < 0 {
+				return fmt.Errorf("%s has no %s #%d", t.ID, typeNames(shorts), seqs[0])
+			}
+			short = shorts[k]
+		}
 		if err := p.CloseItems(id.Actor, id.Task, pos[0], short.Type, seqs, short.Outcome, text); err != nil {
 			return err
 		}
@@ -182,6 +226,15 @@ func closeCommand(typ *profile.ItemType, short profile.ShortCommand) command {
 		return afterWrite(p, false)
 	}
 	return c
+}
+
+// typeNames joins the types of shorts.
+func typeNames(shorts []profile.ShortCommand) string {
+	names := make([]string, len(shorts))
+	for i, short := range shorts {
+		names[i] = short.Type
+	}
+	return strings.Join(names, " or ")
 }
 
 // isSeq reports whether word is a sequence number.

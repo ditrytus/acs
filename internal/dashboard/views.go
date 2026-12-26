@@ -151,7 +151,8 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
 	}
 	for _, typ := range slices.Sorted(maps.Keys(p.Profile.Items)) {
-		if p.Profile.Items[typ].MayCard() {
+		// The page draws the items of the question type as its questions.
+		if question, _ := p.Profile.QuestionType(); p.Profile.Items[typ].MayCard() && typ != question {
 			v.CardTypes = append(v.CardTypes, typ)
 		}
 	}
@@ -326,9 +327,8 @@ func validatorWords(vs []profile.Validator) []string {
 // no actor, its body and its history cut (the same shape `acs list` gives
 // without `--full`), plus the facts that view leaves out because they only
 // make sense across the whole board: whether the task waits in an
-// interrupt, how many open items of each type it has, its open question, if it is
-// in a decision interrupt with no deferred return, and
-// [board.Task.AskSequence].
+// interrupt, how many open items of each type it has, and its open question with
+// the id of that question's item.
 type taskListItem struct {
 	board.TaskView
 	ReturnTo         string            `json:"return_to,omitempty"`
@@ -350,7 +350,7 @@ type taskListItem struct {
 	// OpenableWorkdir is [Server.openableWorkdir] of the task.
 	OpenableWorkdir []string `json:"openable_workdir,omitempty"`
 
-	// Moves is [humanMoves] of the task's status.
+	// Moves is [openMoves] of the task.
 	Moves []moveView `json:"moves,omitempty"`
 
 	// ShortcutsListed says that the task's status lists its shortcuts, an
@@ -415,6 +415,15 @@ func humanMoves(w *profile.Workflow, status string) []moveView {
 	return moves
 }
 
+// openMoves is [humanMoves] of the status of t without the moves that an open
+// item holds. Each move keeps the number of its shortcut.
+func openMoves(p *board.Project, t *board.Task) []moveView {
+	w := p.Profile.Workflows[t.Workflow]
+	return slices.DeleteFunc(humanMoves(w, t.Status), func(m moveView) bool {
+		return p.Held(t, w.Transitions.ByName[m.Name])
+	})
+}
+
 // numberShortcuts sets [moveView.Shortcut] on the moves that listed names, in
 // its order. A nil listed numbers the first [defaultShortcuts] moves.
 func numberShortcuts(moves []moveView, listed []string) {
@@ -454,7 +463,7 @@ type taskChanges struct {
 // or looks for a link in plain text, itself.
 type taskDetailView struct {
 	board.TaskView
-	// QuestionSequence is [board.Task.AskSequence].
+	// QuestionSequence is the id of the item of the open question.
 	QuestionSequence int `json:"question_sequence,omitempty"`
 	// OpenableLinks is [openableLinks] of the task's links.
 	OpenableLinks []string `json:"openable_links,omitempty"`
@@ -495,7 +504,7 @@ type historyEntryView struct {
 // own free-text fields rendered through l (see [linkify], [renderMarkdown]).
 func newTaskDetailView(p *board.Project, v board.TaskView, t *board.Task, l linker) (taskDetailView, error) {
 	header, rest := humanHeaderAndRest(v.Body)
-	question := t.AskSequence()
+	_, question := openQuestion(p, t)
 	notes, err := taskNoteViews(p, t, l)
 	if err != nil {
 		return taskDetailView{}, err
@@ -512,8 +521,9 @@ func newTaskDetailView(p *board.Project, v board.TaskView, t *board.Task, l link
 	if header != "" {
 		d.BodyHumanHTML = renderMarkdown(header, l)
 	}
+	questionType, _ := p.Profile.QuestionType()
 	for _, i := range t.Items {
-		if i.Note != "" {
+		if i.Note != "" && i.Type != questionType {
 			d.ClosedItems = append(d.ClosedItems, closedItemView{
 				Sequence:   i.Seq,
 				Type:       i.Type,
@@ -577,20 +587,13 @@ func taskColumn(status, returnTo string) string {
 	return status
 }
 
-// openQuestion returns the question of the [board.TaskAsked] event that
-// last moved t into a decision interrupt. It returns "" if t does not wait
-// there now, or if the question has its answer and the return of t is
-// deferred ([board.Task.Deferred]). It reads the question that the fold kept
-// of t, since a task's question is not otherwise part of [board.TaskView].
-func openQuestion(t *board.Task) string {
-	if t.ReturnTo == "" || t.Deferred != nil {
-		return ""
+// openQuestion returns the text and the id of the first open question of t,
+// empty and 0 with none.
+func openQuestion(p *board.Project, t *board.Task) (string, int) {
+	if open := p.Questions(t); len(open) > 0 {
+		return open[0].Text(), open[0].Seq
 	}
-	_, _, question, kind := t.LastAsk()
-	if kind != profile.InterruptDecision {
-		return ""
-	}
-	return question
+	return "", 0
 }
 
 // An eventView is one event of `GET /api/events` and one frame of `GET
@@ -685,13 +688,14 @@ func eventOutput(typ string, decode func(any) error) string {
 // needs: the status a task.moved event's own new status is, and whether an
 // agent type marked watch: true.
 //
-// It notifies on exactly four kinds of event, and nothing else — in
-// particular never an item.opened event:
+// It notifies on these events, and on nothing else:
 //
 //   - task.moved, when its own new status is one a human owns: the title
 //     is the task, the text is that status's own needs line.
 //   - task.asked, when it opens a new decision interrupt: the title is the
 //     task, the text is the question.
+//   - item.opened, of the type that acs ask opens: the title is the task, the
+//     text is the question.
 //   - session.waiting: the title is the task, the text is the session's own
 //     wait message.
 //   - session.unwatched, for an agent type the profile marks watch: true:
@@ -723,6 +727,15 @@ func eventNotify(p *board.Project, st *board.State, typ, subject, actor string, 
 			return false, "", ""
 		}
 		return true, taskLabel(t), d.Question
+
+	case board.TypeItemOpened:
+		var d board.ItemOpened
+		question, _ := p.Profile.QuestionType()
+		t := st.Tasks[subject]
+		if decode(&d) != nil || d.Type != question || t == nil {
+			return false, "", ""
+		}
+		return true, taskLabel(t), d.Args["text"]
 
 	case board.TypeSessionWaiting:
 		var d board.SessionWaiting

@@ -81,15 +81,21 @@ acs assume ID TEXT
     The default no longer holds.
 ```
 
+### question
+
+```
+acs ask ID TEXT
+  TEXT: The facts in one or two lines, the options numbered, your recommendation.
+  Only another actor can give what you need, and no default is safe. Ask, then end your turn.
+  Close: acs withdraw ID SEQ NOTE
+    The question no longer applies.
+```
+
 ### in-progress (delivery)
 Owner: developer.
 - hand-over, to review, open to developer: tracker-push
 - block, to blocked, open to developer, coordinator
 - abandon, to dropped, open to human
-
-### awaiting-decision (delivery)
-This is the decision interrupt. A task returns from it on its own, or with `acs answer`. When your question asks the human to move the task, say that they answer first, which returns the task, and then move it.
-No transition leaves this status.
 
 ### awaiting-task (delivery)
 This is the task interrupt. A task returns from it on its own, or with `acs answer`.

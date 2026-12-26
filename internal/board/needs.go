@@ -16,16 +16,14 @@ const excerptMaxLines = 8
 
 // needsAndAsked returns the tasks of "Needs you" in state s: needs holds each
 // task whose current status a human owns, by priority, and asked holds each
-// task whose question waits for an answer. A task in a decision interrupt
-// whose return is deferred has an answer to its question, so asked does not
-// hold it, although [Project.AnswerTask] still accepts a second answer.
+// task with an open question.
 func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		switch st := p.Status(t); {
-		case st.Owner == profile.ActorHuman:
+		if p.Status(t).Owner == profile.ActorHuman {
 			needs = append(needs, t)
-		case st.Interrupt == profile.InterruptDecision && t.Deferred == nil:
+		}
+		if len(p.Questions(t)) > 0 {
 			asked = append(asked, t)
 		}
 	}
@@ -60,7 +58,7 @@ func (p *Project) needsYou(s *State) string {
 	if len(asked) > 0 {
 		b.WriteString("### Questions\n\n")
 		for _, t := range asked {
-			writeQuestion(&b, t)
+			p.writeQuestions(&b, t)
 		}
 		b.WriteString("\n")
 	}
@@ -254,30 +252,17 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 	b.WriteString("\n")
 }
 
-// writeQuestion writes one line of the "Questions" list for task t, which
-// is in a decision interrupt: its question, who asked it, and the command
-// that answers it.
-func writeQuestion(b *strings.Builder, t *Task) {
-	_, actor, question, _ := t.LastAsk()
-	fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s \"...\"`\n", t.ID, cell(question), actor, t.ID)
-}
-
-// AskSequence returns the sequence number of the [TaskAsked] event that moved
-// t to the interrupt it waits in, or 0 if t waits in none.
-func (t *Task) AskSequence() int {
-	if t.ReturnTo == "" {
-		return 0
+// writeQuestions writes the lines of the "Questions" list for task t: each open
+// question, who asked it, and the command that answers it.
+func (p *Project) writeQuestions(b *strings.Builder, t *Task) {
+	open := p.Questions(t)
+	for _, i := range open {
+		which := ""
+		if len(open) > 1 {
+			which = fmt.Sprintf(" --question %d", i.Seq)
+		}
+		fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s%s \"...\"`\n", t.ID, cell(i.Text()), i.Actor, t.ID, which)
 	}
-	sequence, _, _, _ := t.LastAsk()
-	return sequence
-}
-
-// LastAsk returns the sequence number, the actor, the question and the kind
-// of the last [TaskAsked] event of t that decodes, and zero values if t has
-// none. It reads the fold's own facts, not the raw events.
-func (t *Task) LastAsk() (sequence int, actor, question, kind string) {
-	a := t.facts.ask
-	return a.seq, a.actor, a.question, a.kind
 }
 
 // IsBackward reports whether to comes at or before from in the declared

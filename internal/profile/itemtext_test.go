@@ -2,6 +2,7 @@ package profile
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -90,5 +91,16 @@ func TestLongItemProseLimitsTheWords(t *testing.T) {
 		if want := "items.remark." + at + ": 41 words, the limit is 40 words"; !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want %q", err, want)
 		}
+	}
+}
+
+func TestTheLineOfAnswerIsTheSyntaxOfTheEngine(t *testing.T) {
+	question := &ItemType{
+		Open:     ItemOpen{Restrict: Actors{ActorAny}, Command: CommandAsk},
+		Outcomes: map[string]ItemOutcome{"answer": {Restrict: Actors{ActorAny}, Command: CommandAnswer, Note: ItemNoteRequired}},
+	}
+	lines := (&Profile{Items: map[string]*ItemType{"question": question}}).ItemLines("question", "")
+	if want := "  Close: acs answer ID [--question N] TEXT"; !slices.Contains(lines, want) {
+		t.Errorf("lines = %q, want %q", lines, want)
 	}
 }

@@ -48,6 +48,11 @@ Given(
   },
 );
 
+Given('a task {string} in {word} that waits for {string}', async ({ world }, title: string, status: string, other: string) => {
+  await createTaskIn(world, title, status);
+  await world.project.acsAs('developer', world.current, 'ask', world.current, '--blocked-by', world.tasks.get(other)!);
+});
+
 When('the human releases {string} to new with the CLI', async ({ world }, title: string) => {
   await world.project.acs('move', world.tasks.get(title)!, 'new');
 });

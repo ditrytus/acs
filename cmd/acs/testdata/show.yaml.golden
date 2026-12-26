@@ -49,9 +49,10 @@ transitions:
       blocked:
         - only human can do in-progress-to-dropped (move to dropped); you are developer
     - verb: ask
-      to: awaiting-decision
       restrict:
-        - developer
+        - owner
+        - project
+        - human
     - verb: ask --blocked-by
       to: awaiting-task
       restrict:

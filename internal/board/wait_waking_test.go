@@ -90,7 +90,6 @@ func TestClassifyEventTable(t *testing.T) {
 	cases := []wakingCase{
 		{"task.moved", "new", TypeTaskMoved, TaskMoved{From: "new", To: "in-progress"}, true},
 		{"task.asked", "in-progress", TypeTaskAsked, TaskAsked{Kind: "decision", From: "in-progress", To: "awaiting-decision", Question: "which way?"}, true},
-		{"task.answered", "awaiting-decision", TypeTaskAnswered, TaskAnswered{From: "awaiting-decision", To: "in-progress", Answer: "this way"}, true},
 		{"session.waiting", "new", TypeSessionWaiting, SessionWaiting{Message: "a permission prompt"}, true},
 		{"session.ended, active task", "in-progress", TypeSessionEnded, SessionEnded{Reason: "clear"}, true},
 		{"session.ended, todo task", "new", TypeSessionEnded, SessionEnded{Reason: "clear"}, false},
@@ -102,7 +101,9 @@ func TestClassifyEventTable(t *testing.T) {
 		{"action.ran, agent.spawn found", "in-progress", TypeActionRan, ActionRan{Action: "agent.spawn", Pass: true, Spawned: "found"}, true},
 		{"action.ran, agent.spawn started", "in-progress", TypeActionRan, ActionRan{Action: "agent.spawn", Pass: true, Spawned: "started"}, false},
 		{"note, active task", "in-progress", TypeTaskNoted, TaskNoted{Text: "status update"}, true},
-		{"note, interrupt status", "awaiting-decision", TypeTaskNoted, TaskNoted{Text: "status update"}, true},
+		{"note, interrupt status", "awaiting-task", TypeTaskNoted, TaskNoted{Text: "status update"}, true},
+		{"item.opened that holds nothing", "in-progress", TypeItemOpened, ItemOpened{Type: assumptionType, Args: map[string]string{"text": "a default"}}, false},
+		{"item.opened that keeps the task in its status", "in-progress", TypeItemOpened, ItemOpened{Type: "question", Args: map[string]string{"text": "which way?"}}, true},
 		{"note, todo task", "new", TypeTaskNoted, TaskNoted{Text: "status update"}, false},
 		{"note, frozen non-interrupt task", "blocked", TypeTaskNoted, TaskNoted{Text: "status update"}, false},
 		{"note, done task", "done", TypeTaskNoted, TaskNoted{Text: "status update"}, false},
@@ -128,7 +129,7 @@ func TestClassifyEventTable(t *testing.T) {
 	// setup makes a fresh project for one run of c, with a task forced into
 	// c.status if it names one, and returns the subject the case's own
 	// event names. Each of the two actor variants below gets its own
-	// project: some kinds (task.moved, task.asked, task.answered) change
+	// project: some kinds (task.moved) change
 	// the task's status themselves, so sharing one project between the two
 	// runs would have the second see a task already moved by the first.
 	setup := func(t *testing.T, c wakingCase) (p *Project, subject string) {

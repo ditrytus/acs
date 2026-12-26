@@ -239,38 +239,59 @@ then run the move again. The one exception is an action that is not built
 yet, such as `pr.create`: a forced move does not run it, and runs the other
 actions (see [Fields the engine parses but does not run](profile-reference.md#fields-the-engine-parses-but-does-not-run)).
 
-## Interrupts
+## Waiting
 
-An **interrupt** is a status a task visits to wait, then returns from to
-where it was. A workflow declares at most one status of each interrupt
-kind:
+A task **waits** when an open item keeps it in its status: the item's type has a
+[`leave` hold](profile-reference.md#holds) that covers the status. The task stays
+in its status, so the board shows where it is and what it waits for. `acs show`
+prints the mark of the type and the item, `acs list` adds the mark to the status,
+and the "Waits for" column of the board names it.
+
+While a task waits:
+
+- no move takes it out of the status, apart from a transition with
+  [`ignores_holds: true`](profile-reference.md#transitions) and the human's
+  `--force`;
+- it counts against no [limit](#work-in-progress-limits);
+- it is never [stale](running-a-project.md#stale-tasks).
+
+When the last item that keeps it closes, the engine starts or wakes the session
+of the owner of the status. No limit refuses this, so a limit can hold more
+tasks than its maximum for a time. The engine delivers the pointer as it
+delivers a [route](profile-reference.md#route), and tries again after a failure.
+
+A **question** is the usual reason. `acs ask ID TEXT` opens an item of the type
+`question`, which the built-in root declares. The owner of the status, a session
+of the project or the human can ask, in any status. `acs answer ID TEXT` closes
+it with the answer: only the coordinator or the human can answer. The answer
+goes to the asker. `acs withdraw ID SEQ NOTE` closes a question that no longer
+applies.
+
+### Interrupts
+
+An **interrupt** is a status a task visits to wait, then returns from to where
+it was. A workflow declares at most one status of each interrupt kind:
 
 | Kind | Started by | Carries |
 |---|---|---|
-| `decision` | `acs ask ID TEXT` | The question. |
 | `task` | `acs ask ID --blocked-by OTHER-ID` | The task it waits for. |
+| `decision` | — | No command enters it. Remove the status from the profile. |
 | `resource` | — | Not built yet; see [Not implemented yet](profile-reference.md#fields-the-engine-parses-but-does-not-run). |
 
-`acs ask` works only from a status of category `active`. `acs answer ID
-TEXT` records the answer and returns the task to the status it was in
-before the interrupt — this is a synthetic move, not a profile-declared
-transition, so no `restrict` governs it beyond the interrupt kind's own
-owner (the task-kind interrupt also clears itself automatically, without
-an `acs answer`, the moment the blocking task reaches a `done` status).
+`acs ask ID --blocked-by` works only from a status of category `active`, for the
+owner of the status or a human. The task returns by itself when the other task
+reaches a `done` status. `acs answer ID TEXT` returns it by hand, if it has no
+open question. This is not a profile-declared transition, so no `restrict`
+governs it.
 
-A move on a task in a `decision` or `task` interrupt is refused, and the
-refusal says how the task leaves: answer first with `acs answer`, which
-returns the task, and then move it; or wait, for a `task` interrupt.
-`acs show` prints the same line in place of the transitions.
+A move on a task in a `task` interrupt is refused, and the refusal says that the
+task returns on its own. `acs show` prints the same line in place of the
+transitions.
 
-Either way, the return runs the target status's own `agent.spawn`, exactly
-as a profile-declared transition into it would (see [Actions](profile-reference.md#actions)):
-a status whose owner is a task-scope agent type is started, or its session
-found and woken, without a human or the coordinator having to notice the
-task came back and act on it by hand. A return into a status a human or
-the coordinator owns runs nothing. A return that a limit refuses is
-deferred: see [Work-in-progress
-limits](#work-in-progress-limits).
+The return runs the target status's own `agent.spawn`, exactly as a
+profile-declared transition into it would (see
+[Actions](profile-reference.md#actions)). A return into a status a human or the
+coordinator owns runs nothing. No limit refuses a return.
 
 ## Approvals and staleness
 
@@ -301,9 +322,9 @@ the sequence number of the event that opened it. An item of a type with
 open: see [Transitions](#transitions). A move into a `done` status withdraws
 each open item that [holds](profile-reference.md#holds) the task; each other
 item stays open. `acs item` opens, closes and lists
-items; see the [command reference](command-reference.md#acs-item). The engine names
-one type itself, `assumption`, for the old assumption events of a log. The root
-profile gives that type the commands `assume`, `ack`, `reject` and `withdraw`.
+items; see the [command reference](command-reference.md#acs-item). The root
+profile declares two types: `assumption`, with the commands `assume`, `ack`,
+`reject` and `withdraw`, and `question`, with `ask`, `answer` and `withdraw`.
 A profile [names the commands](profile-reference.md#commands-of-a-profile) of
 its types.
 
@@ -376,30 +397,10 @@ enters. A move out of the set frees a slot.
 A limit never refuses a human's move. A human can put more tasks in a
 set than its maximum, and `--force` is not necessary for that.
 
-**The interrupt rule.** A task that waits in an interrupt counts against
-no limit. Thus a chain of tasks that wait on each other cannot fill a
-set. Its return into the status that it asked from is an entry. The
-limits examine it for each actor except a human: they examine the
-automatic return of a task interrupt (system) and `acs answer` by the
-coordinator. A human's `acs answer` skips them.
-
-When a limit refuses a return, the return is deferred, not lost. The task
-stays in its interrupt, and the engine records one `task.return-deferred`
-event with the refusal and, for an answer, the answer text. `acs show`
-says "returns to STATUS when a AGENT slot frees" or "returns to STATUS
-when the limit NAME frees". The History tab of the task in the dashboard
-shows the event.
-
-The engine runs the deferred returns itself, in the order of their
-deferral. It does this in each `acs poll` run and after `acs ask`. It
-also does this after a move that leaves the set of a limit. Each return
-runs the `agent.spawn` of its status. A return that a limit refuses stays
-deferred. A later return also stays deferred if it enters a limit that
-refused an earlier one. The `task.answered` event of the return carries a
-note that names the deferral. A session that waits keeps its window: a
-limit counts tasks, not sessions. If a change of the profile removes each
-limit of a deferred return, `acs show` says "returns to STATUS at the
-next acs poll".
+**The waiting rule.** A task that [waits](#waiting) counts against no limit.
+Thus a chain of tasks that wait on each other cannot fill a set. A task that
+stops waiting takes its slot again, also when the set is full. A limit refuses
+a new entry until the set has room.
 
 **The poll rule.** A triggered move is not an error of `acs poll` when
 limits are its only refusal and one of them is a named limit. The pass
@@ -464,7 +465,7 @@ exists. Only the root carries the title, the priority and the labels.
 | Root | `task.created` | move into a final status | none | the task ID | `acs.task.id`, `.type`, `.workflow`, `.title`, `.priority`, `.label.NAME`, `.final_status` |
 | Stay | `task.created`, or a move into the status | the move out of it, to a status that is not an interrupt | root | the status | `acs.status`, `.status.category`, `.status.owner`, `acs.actor`, `acs.transition`, `acs.event.start_seq`, `acs.event.end_seq` |
 | Final stay | the move into a final status | the same move | root | the final status | `acs.status`, `.status.category`, `.status.owner`, `acs.actor`, `acs.event.start_seq`, `acs.event.end_seq`, `acs.task.lead_time_ms` (the root's length, in milliseconds); no `acs.transition` |
-| Interrupt | the question, or the wait on a task | the answer, or the return | the stay | the interrupt status | `acs.status`, `acs.actor` (who asked), `acs.question`, `acs.blocked_by` (a wait on a task), `acs.answer`, `acs.answer.actor`, `acs.event.start_seq`, `acs.event.end_seq` |
+| Wait | the open of an item that holds, or the wait on a task | the close of the item, or the return | the stay | the type of the item, or the interrupt status | `acs.actor` (who opened), `acs.question` (a question), `acs.item.text` (another item), `acs.status` and `acs.blocked_by` (a wait on a task), `acs.answer`, `acs.answer.actor`, `acs.event.start_seq`, `acs.event.end_seq` |
 | Session | `session.spawned` | the first of `session.closed` and `session.ended` | the stay at the spawn | the agent type | `acs.agent`, `acs.session.id`, `acs.session.resumed`, `acs.session.end` (`closed`, or `ended:REASON`) |
 | Turn | `session.turn-started` | the next stop, wait or end | the session | `turn` | `acs.agent`, `acs.event.start_seq`, `acs.event.end_seq` |
 
