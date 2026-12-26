@@ -12,11 +12,9 @@ Your shell's `ACS_BOARD` points at the real board. Run only the
 commands for your own task against it.
 
 Every question carries a default. When a safe one exists, take it and
-record it with `acs assume`. When it does not, ask with `acs ask`, or
-with `acs ask --blocked-by` when you wait on a different task, and end
-your turn: the answer arrives on the board.
-When a default you recorded no longer holds, withdraw it:
-`acs withdraw ID SEQ "why"`; do not leave it for the human to clear.
+record it. When it does not, ask with `acs ask`, or with
+`acs ask --blocked-by` when you wait on a different task, and end your
+turn: the answer arrives on the board.
 
 What you write on the board — a note, a question, an answer, an
 assumption — is markdown, read on a page. One point per line. A list

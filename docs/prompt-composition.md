@@ -99,7 +99,7 @@ acs assume ID TEXT
   TEXT: What you chose, and why it is safe.
   You made a choice that the task does not state and that is cheap to change. Record it and go on.
   Close: acs withdraw ID SEQ NOTE
-    The default no longer holds.
+    The default no longer holds. Do not leave it for the human to clear.
 ```
 
 - When the role can open an item of the type: the usage line, the `help` of

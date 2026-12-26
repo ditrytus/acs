@@ -31,7 +31,7 @@ items:
         note: required
         done: rejected
         route: [{to: opener, else: architect, say: "The human rejected this default. Read the note."}]
-      withdraw:    {command: withdraw, restrict: [opener, human], note: required, when: The default no longer holds., done: withdrawn}
+      withdraw:    {command: withdraw, restrict: [opener, human], note: required, when: The default no longer holds. Do not leave it for the human to clear., done: withdrawn}
 
 # The shell commands that no agent session runs. A project removes an entry
 # with `NAME: null`, or changes it by its name. A pattern matches one command
