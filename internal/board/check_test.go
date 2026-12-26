@@ -292,9 +292,32 @@ func TestForceSkipsTheCheckCommand(t *testing.T) {
 	}
 }
 
+// heldCheckProject returns a project whose check runs until release is called.
+// started returns when the check runs. The check gives up and fails after half a
+// minute or more, so a test that deadlocks with it ends.
+func heldCheckProject(t *testing.T) (p *Project, started, release func()) {
+	t.Helper()
+	dir := t.TempDir()
+	runs, released := filepath.Join(dir, "runs"), filepath.Join(dir, "released")
+	p = checkProject(t, fmt.Sprintf(
+		"touch '%s'; i=0; while [ ! -e '%s' ]; do i=$((i+1)); [ $i -le 3000 ] || exit 1; sleep 0.01; done",
+		runs, released))
+	started = func() {
+		t.Helper()
+		waitForFile(t, runs)
+	}
+	release = func() {
+		t.Helper()
+		if err := os.WriteFile(released, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return p, started, release
+}
+
 func TestCheckDoesNotHoldTheLogLockWhileItRuns(t *testing.T) {
 	t.Parallel()
-	p := checkProject(t, "sleep 0.3")
+	p, started, release := heldCheckProject(t)
 	task := mustCreate(t, p, "work")
 
 	moveDone := make(chan error, 1)
@@ -302,26 +325,20 @@ func TestCheckDoesNotHoldTheLogLockWhileItRuns(t *testing.T) {
 		_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
 		moveDone <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	started()
 
-	noteDone := make(chan error, 1)
-	go func() { noteDone <- p.NoteTask(coordinator, task.ID, "still free") }()
-	select {
-	case err := <-noteDone:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(200 * time.Millisecond):
-		t.Fatal("NoteTask blocked while a check ran; the log lock must be free")
-	}
-	if err := <-moveDone; err != nil {
+	if err := p.NoteTask(coordinator, task.ID, "still free"); err != nil {
 		t.Fatal(err)
+	}
+	release()
+	if err := <-moveDone; err != nil {
+		t.Fatalf("the check ended before NoteTask returned; the log lock must be free: %v", err)
 	}
 }
 
 func TestCheckRefusesIfTheStatusChangesWhileItRuns(t *testing.T) {
 	t.Parallel()
-	p := checkProject(t, "sleep 0.3")
+	p, started, release := heldCheckProject(t)
 	task := mustCreate(t, p, "work")
 
 	moveErr := make(chan error, 1)
@@ -329,11 +346,12 @@ func TestCheckRefusesIfTheStatusChangesWhileItRuns(t *testing.T) {
 		_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
 		moveErr <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	started()
 	mustMove(t, p, coordinator, task.ID, "other")
+	release()
 
-	if err := <-moveErr; err == nil {
-		t.Error("the move must be refused because the status changed while the check ran")
+	if err := <-moveErr; err == nil || !strings.Contains(err.Error(), "while a check or an action ran") {
+		t.Errorf("err = %v, want the move refused because the status changed while the check ran", err)
 	}
 	s, err := p.State()
 	if err != nil {
