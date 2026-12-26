@@ -28,7 +28,7 @@ the installed `acs` command does, chapter by chapter:
 
 [Prompt composition](prompt-composition.md) is a reference page that
 [Agents](agents.md) and [Concepts](concepts.md) both point to: the exact
-four parts of the text a session reads at the start of its turn.
+five parts of the text a session reads at the start of its turn.
 
 [The dashboard as an installed app](dashboard-app.md) tells how to
 install the dashboard from Chrome and start it at login.

@@ -932,8 +932,10 @@ the types of items of the profile.
   [route](profile-reference.md#route), the command delivers its pointers: it can
   type into a session, resume one or start one, and it waits for the turn.
 - `list` prints a line for each open item of the task `ID`, or of every task.
-- `help` prints each type, or `TYPE`: what an item of it means, who opens it
-  and when, its arguments, and its outcomes.
+- `help` prints each type, or `TYPE`: what an item of it means (the
+  `description`), who opens it, what it holds, who chooses each outcome, and
+  then the lines that the [composed prompt](prompt-composition.md#3-the-items)
+  has for the type, for every role.
 
 Only a human can close an open item whose type is no longer in the profile,
 with any outcome.

@@ -437,6 +437,7 @@ func (p *Profile) validateItems() []error {
 			add("%s.open: restrict %q names nobody: an item has no opener before it is open", at, ActorOpener)
 		}
 		roles(at+".open", t.Open.Roles)
+		errs = append(errs, validateItemProse(at+".open", t.Open.When, t.Open.Roles)...)
 		switch t.Open.Hold {
 		case "":
 		case ItemHoldOpener:
@@ -466,6 +467,7 @@ func (p *Profile) validateItems() []error {
 			}
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
+			errs = append(errs, validateItemProse(where, o.When, o.Roles)...)
 			names(where, name, o.Command, o.Flag)
 			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
 			if !oneLine(o.Done) {
