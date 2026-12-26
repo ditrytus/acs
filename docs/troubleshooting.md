@@ -196,9 +196,12 @@ Run `acs poll --last`, and read the record of the last pass:
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `TASK is in STATUS, which is not active; only an active status can ask` | `acs ask` works only from a status of category `active`. | Move the task to an active status first. |
-| `workflow WORKFLOW has no interrupt status of kind "KIND"` | The workflow declares no `decision` (or `task`) interrupt. | Add one to the profile, or use the interrupt kind the workflow does declare. |
-| `TASK is not waiting for an answer` | `acs answer` was called on a task that is not in an interrupt. | Nothing to answer; check `acs show TASK`. |
+| `TASK is in STATUS, which is not active; only an active status can ask` | `acs ask --blocked-by` works only from a status of category `active`. | Move the task to an active status first. |
+| `workflow WORKFLOW has no interrupt status of kind "KIND"` | The workflow declares no `task` interrupt. | Add one to the profile, or use the interrupt kind the workflow does declare. |
+| `TASK is not waiting for an answer` | `acs answer` was called on a task with no open question and in no interrupt. | Nothing to answer; check `acs show TASK`. |
+| `TASK has N open questions (#A, #B); name one with --question N` | The task has several open questions. | Add `--question N`. |
+| `held by the open item question #N: TEXT` | The task [waits](concepts.md#waiting) for an answer. | Answer the question, or use `--force` as a human. |
+| `the log holds old questions, and the profile names no type of items for them` | An earlier version wrote questions to the log, and the profile has no [`legacy:`](profile-reference.md#legacy) map for them. | Add `legacy: {question: question}` to the profile. |
 | `blocked by: OTHER-ID is already done; there is nothing to wait for` | `acs ask --blocked-by` named a task that is already `done`. | Nothing to wait for; continue the task directly. |
 
 ## Spawning a session

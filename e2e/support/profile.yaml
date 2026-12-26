@@ -35,7 +35,7 @@ workflows:
       accept:     {from: review, to: done, restrict: human, validate: [{check: checks/pass.sh}]}
       accept-on-merge: {from: review, to: done, on: pr-merged, order: 1}
       refuse-me:  {from: review, to: dropped, restrict: human, validate: [{check: checks/fail.sh}]}
-      drop-dev:   {from: in-development, to: dropped, restrict: human, ignores_holds: true}
+      drop-dev:   {from: in-development, to: dropped, restrict: human}
   operations:
     initial: new
     statuses:

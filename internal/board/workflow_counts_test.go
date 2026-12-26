@@ -61,9 +61,10 @@ func TestWorkflowCountsPerWorkflow(t *testing.T) {
 	p := newYamlProject(t, workflowCountsProfile)
 
 	// delivery: a todo task, a waiting task, a needs task, a question, an
-	// open assumption on a todo task, and a done task — Active must count
-	// only the two active-category tasks (waiting, needs); NeedsYou must
-	// count all four Needs you items and nothing else.
+	// open assumption on a todo task, and a done task. Active counts the three
+	// active-category tasks (waiting, needs, asked). NeedsYou counts the five
+	// Needs you entries, two of them for the task that asked in a status of the
+	// human.
 	mustCreateType(t, p, "delivery: todo", "feature")
 
 	waiting := mustCreateType(t, p, "delivery: waiting", "feature")
@@ -119,7 +120,7 @@ func TestWorkflowCountsPerWorkflow(t *testing.T) {
 	if len(counts) != 2 {
 		t.Fatalf("WorkflowCounts = %+v, want exactly delivery and ops", counts)
 	}
-	if got, want := counts["delivery"], (WorkflowCounts{Active: 2, NeedsYou: 4}); got != want {
+	if got, want := counts["delivery"], (WorkflowCounts{Active: 3, NeedsYou: 5}); got != want {
 		t.Errorf("counts[delivery] = %+v, want %+v", got, want)
 	}
 	if got, want := counts["ops"], (WorkflowCounts{Active: 2, NeedsYou: 1}); got != want {

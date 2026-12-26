@@ -272,21 +272,10 @@ func checkItemArgs(typ string, it *profile.ItemType, args map[string]string) err
 // type, records note with it and gives the pointers of the outcome's route. The
 // actor a, from a session on the task session, must be one that the outcome
 // lets choose it. Only a human can close an item whose type the profile does
-// not have, with any outcome.
+// not have, with any outcome. When the close ends the wait of the task, the
+// owner of its status gets a pointer too.
 func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note string) error {
-	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		t, err := s.Task(id)
-		if err != nil {
-			return nil, err
-		}
-		e, err := p.closeEvent(actorOnTask{Actor: a, session: session}, t, seq, outcome, strings.TrimSpace(note))
-		return []eventlog.Event{e}, err
-	})
-	if err != nil {
-		return p.explain(err)
-	}
-	p.deliverAdded(added)
-	return nil
+	return p.closeItems(a, session, id, outcome, note, func(*Task) ([]int, error) { return []int{seq}, nil })
 }
 
 // CloseItems closes, in one write, the items seqs of the type typ on the task
@@ -296,11 +285,7 @@ func (p *Project) CloseItem(a Actor, session, id string, seq int, outcome, note 
 // another type. The actor a, from a session on the task session, must be one
 // that the outcome lets choose it.
 func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outcome, note string) error {
-	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		t, err := s.Task(id)
-		if err != nil {
-			return nil, err
-		}
+	return p.closeItems(a, session, id, outcome, note, func(t *Task) ([]int, error) {
 		want := seqs
 		if len(want) == 0 {
 			for _, i := range t.OpenItems() {
@@ -312,17 +297,48 @@ func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outco
 				return nil, fmt.Errorf("%s has no open %s", t.ID, typ)
 			}
 		}
-		var out []eventlog.Event
-		done := map[int]bool{}
 		for _, seq := range want {
+			if i := t.Item(seq); i == nil || i.Type != typ {
+				return nil, fmt.Errorf("%s has no %s #%d", t.ID, typ, seq)
+			}
+		}
+		return want, nil
+	})
+}
+
+// closeItems closes, in one write, the items of the task id that pick names,
+// and gives the pointers.
+func (p *Project) closeItems(a Actor, session, id, outcome, note string, pick func(*Task) ([]int, error)) error {
+	who := actorOnTask{Actor: a, session: session}
+	added, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		t, err := s.Task(id)
+		if err != nil {
+			return nil, err
+		}
+		seqs, err := pick(t)
+		if err != nil {
+			return nil, err
+		}
+		var closing []ItemClosed
+		done := map[int]bool{}
+		for _, seq := range seqs {
 			if done[seq] {
 				continue
 			}
 			done[seq] = true
-			if i := t.Item(seq); i == nil || i.Type != typ {
-				return nil, fmt.Errorf("%s has no %s #%d", t.ID, typ, seq)
+			c, err := p.closeData(who, t, seq, outcome, strings.TrimSpace(note))
+			if err != nil {
+				return nil, err
 			}
-			e, err := p.closeEvent(actorOnTask{Actor: a, session: session}, t, seq, outcome, strings.TrimSpace(note))
+			closing = append(closing, c)
+		}
+		if len(closing) > 0 && p.hasSessions() && p.resumes(t, closing, who) {
+			last := &closing[len(closing)-1]
+			last.Deliver = append(last.Deliver, profile.ActorOwner)
+		}
+		var out []eventlog.Event
+		for _, c := range closing {
+			e, err := p.event(a, TypeItemClosed, t.ID, c)
 			if err != nil {
 				return nil, err
 			}
@@ -337,31 +353,32 @@ func (p *Project) CloseItems(a Actor, session, id, typ string, seqs []int, outco
 	return nil
 }
 
-// closeEvent is the event that closes one item, after its checks.
-func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note string) (eventlog.Event, error) {
+// closeData is the data of the event that closes one item, after its checks.
+func (p *Project) closeData(a actorOnTask, t *Task, seq int, outcome, note string) (ItemClosed, error) {
+	var none ItemClosed
 	item := t.Item(seq)
 	if item == nil {
-		return eventlog.Event{}, fmt.Errorf("%s has no item #%d", t.ID, seq)
+		return none, fmt.Errorf("%s has no item #%d", t.ID, seq)
 	}
 	it := p.Profile.Items[item.Type]
 	var deliver []string
 	switch {
 	case outcome == "":
-		return eventlog.Event{}, errors.New("the close needs an outcome")
+		return none, errors.New("the close needs an outcome")
 	case it == nil:
 		if !a.IsHuman() {
-			return eventlog.Event{}, fmt.Errorf("only a human can close %s #%d, because the profile has no type %q; you are %s", item.Type, seq, item.Type, a)
+			return none, fmt.Errorf("only a human can close %s #%d, because the profile has no type %q; you are %s", item.Type, seq, item.Type, a)
 		}
 	default:
 		o, ok := it.Outcomes[outcome]
 		if !ok {
-			return eventlog.Event{}, fmt.Errorf("the type %q has no outcome %q (known: %s)", item.Type, outcome, strings.Join(slices.Sorted(maps.Keys(it.Outcomes)), ", "))
+			return none, fmt.Errorf("the type %q has no outcome %q (known: %s)", item.Type, outcome, strings.Join(slices.Sorted(maps.Keys(it.Outcomes)), ", "))
 		}
 		if !p.may(o.Restrict, a, t, item) {
-			return eventlog.Event{}, fmt.Errorf("only %s can %s %s #%d; you are %s", whoMay(o.Restrict, t, item), outcome, item.Type, seq, a)
+			return none, fmt.Errorf("only %s can %s %s #%d; you are %s", whoMay(o.Restrict, t, item), outcome, item.Type, seq, a)
 		}
 		if o.NoteRequired() && note == "" {
-			return eventlog.Event{}, fmt.Errorf("the outcome %q needs a note that says why", outcome)
+			return none, fmt.Errorf("the outcome %q needs a note that says why", outcome)
 		}
 		if p.hasSessions() {
 			for _, r := range o.Route {
@@ -370,9 +387,9 @@ func (p *Project) closeEvent(a actorOnTask, t *Task, seq int, outcome, note stri
 		}
 	}
 	if !item.Open() {
-		return eventlog.Event{}, fmt.Errorf("%s #%d of %s is not open: it was %s", item.Type, seq, t.ID, p.ItemState(item))
+		return none, fmt.Errorf("%s #%d of %s is not open: it was %s", item.Type, seq, t.ID, p.ItemState(item))
 	}
-	return p.event(a.Actor, TypeItemClosed, t.ID, ItemClosed{Item: seq, Outcome: outcome, Note: note, Deliver: deliver})
+	return ItemClosed{Item: seq, Outcome: outcome, Note: note, Deliver: deliver}, nil
 }
 
 // GoneItems returns a line for each open item of s whose type the profile does
@@ -418,7 +435,8 @@ func (p *Project) CardCounts(t *Task) []ItemCount {
 // human is also the opener's offers them all.
 func (p *Project) cardOutcomes(t *Task, i *Item) []string {
 	typ := p.Profile.Items[i.Type]
-	if typ == nil || !typ.Show.Card {
+	// The items of the question type are drawn as questions.
+	if q, _ := p.Profile.QuestionType(); typ == nil || !typ.Show.Card || i.Type == q {
 		return nil
 	}
 	human := actorOnTask{Actor: Actor{Name: profile.ActorHuman}}

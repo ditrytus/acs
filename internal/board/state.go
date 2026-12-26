@@ -743,10 +743,6 @@ type Task struct {
 	ReturnTo   string // the status to return to, while an interrupt status is current
 	WaitingOn  string // the task that a task interrupt waits for
 
-	// Deferred is the return that the limit refused and the engine runs
-	// again when a slot frees, nil if the task has none.
-	Deferred *DeferredReturn
-
 	// priorityTouched is true once task.created or task.edited has set the
 	// priority field, even to clear it. While it is false, [State.apply]
 	// bridges Priority from the latest "priority: N" note instead: the log
@@ -796,17 +792,6 @@ type Task struct {
 	// sessions, the stale mark, the open question and the last note need no raw
 	// event.
 	facts eventFacts
-}
-
-// A DeferredReturn is a return from an interrupt status that a limit
-// refused: see [TaskReturnDeferred]. Seq is the sequence number of the event
-// of the first deferral, which gives the order in which the engine runs
-// deferred returns.
-type DeferredReturn struct {
-	Seq    int
-	Reason string
-	Answer string
-	Auto   bool
 }
 
 // OpensStay reports whether a move into status to, by the transition called
@@ -1015,19 +1000,23 @@ func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
 // apply folds e. An old event is folded as the item events that [translate]
 // gives for it, and the task keeps the event itself.
 func (s *State) apply(e eventlog.Event) error {
-	if !legacyEvent(e.ShortType()) {
+	old, err := legacyEvent(e, s.Tasks[e.Subject])
+	if err != nil {
+		return err
+	}
+	if !old {
 		return s.fold(e)
 	}
-	items, err := translate(e, s.legacy)
+	t, err := s.Task(e.Subject)
+	if err != nil {
+		return err
+	}
+	items, err := translate(e, t, s.legacy)
 	if err != nil {
 		return err
 	}
 	s.lastSeq = e.Seq()
 	s.applyProjectFacts(e)
-	t, err := s.Task(e.Subject)
-	if err != nil {
-		return err
-	}
 	if e.Workflow != "" {
 		t.Workflow, t.recordedWorkflow = e.Workflow, e.Workflow
 	}
@@ -1035,6 +1024,12 @@ func (s *State) apply(e eventlog.Event) error {
 		if err := s.applyItem(item); err != nil {
 			return err
 		}
+	}
+	if typ := e.ShortType(); typ == TypeTaskAsked || typ == TypeTaskAnswered {
+		if text, ok := noteText(e); ok {
+			t.LastNote = text
+		}
+		t.clearWaiting()
 	}
 	t.record(e)
 	return nil
@@ -1086,7 +1081,6 @@ func (s *State) fold(e eventlog.Event) error {
 		if OpensStay(t.StayStatus, d.To, d.Transition) {
 			t.StayStatus, t.StayCount = d.To, t.StayCount+1
 		}
-		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
 		t.record(e)
@@ -1121,7 +1115,6 @@ func (s *State) fold(e eventlog.Event) error {
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.settleSpawnStatus(d.To, e.Time)
 		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
-		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
 		if d.Question != "" {
@@ -1143,7 +1136,6 @@ func (s *State) fold(e eventlog.Event) error {
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.settleSpawnStatus(d.To, e.Time)
 		t.ReturnTo, t.WaitingOn = "", ""
-		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
 		if d.Answer != "" {
@@ -1151,26 +1143,9 @@ func (s *State) fold(e eventlog.Event) error {
 		}
 		t.record(e)
 	case TypeTaskReturnDeferred:
-		var d TaskReturnDeferred
-		if err := e.DecodeData(&d); err != nil {
-			return err
-		}
 		t, err := s.Task(e.Subject)
 		if err != nil {
 			return err
-		}
-		if t.Status != d.From || t.ReturnTo != d.To {
-			return fmt.Errorf("task %s is in %s, waiting to return to %s, not %s to %s", t.ID, t.Status, t.ReturnTo, d.From, d.To)
-		}
-		if t.Deferred == nil {
-			t.Deferred = &DeferredReturn{Seq: e.Seq(), Auto: d.Auto}
-		}
-		t.Deferred.Reason = d.Reason
-		if d.Answer != "" {
-			t.Deferred.Answer = d.Answer
-		}
-		if d.Answer != "" {
-			t.LastNote = d.Answer
 		}
 		t.record(e)
 	case TypeTaskEdited:

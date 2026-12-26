@@ -3,8 +3,6 @@ package board
 import (
 	"errors"
 	"testing"
-
-	"github.com/ditrytus/acs/internal/eventlog"
 )
 
 func askedTwice(t *testing.T) (p *Project, b *fakeBackend, id string, first int) {
@@ -15,12 +13,21 @@ func askedTwice(t *testing.T) (p *Project, b *fakeBackend, id string, first int)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustAsk(t, p, developer, task.ID, "which colour?")
-	first = stateTask(t, p, task.ID).AskSequence()
+	first = openQuestion(t, p, task.ID)
 	if _, err := p.AnswerTask(human, Answer{ID: task.ID, Text: "green"}); err != nil {
 		t.Fatal(err)
 	}
 	mustAsk(t, p, developer, task.ID, "which size?")
 	return p, b, task.ID, first
+}
+
+func openQuestion(t *testing.T, p *Project, id string) int {
+	t.Helper()
+	open := p.Questions(stateTask(t, p, id))
+	if len(open) == 0 {
+		t.Fatalf("%s has no open question", id)
+	}
+	return open[0].Seq
 }
 
 func stateTask(t *testing.T, p *Project, id string) *Task {
@@ -67,63 +74,38 @@ func TestAnswerRefusesAClosedQuestionOfATaskThatWaitsNoMore(t *testing.T) {
 func TestAnswerAcceptsTheOpenQuestion(t *testing.T) {
 	t.Parallel()
 	p, _, id, _ := askedTwice(t)
-	answered, err := p.AnswerTask(human, Answer{ID: id, Text: "large", Question: stateTask(t, p, id).AskSequence()})
+	answered, err := p.AnswerTask(human, Answer{ID: id, Text: "large", Question: openQuestion(t, p, id)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if answered.Status != "in-progress" || answered.LastNote != "large" {
+	if answered.Status != "in-progress" || len(p.Questions(answered)) != 0 {
 		t.Errorf("answered task = %+v", answered)
 	}
 }
 
-func TestAnswerRefusesAQuestionThatClosesWhileItsSpawnRuns(t *testing.T) {
-	t.Parallel()
-	p := personal(t)
-	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
-	p.spawnBackend = b
-	task := mustCreate(t, p, "work")
-	mustMove(t, p, coordinator, task.ID, "in-progress")
-	mustAsk(t, p, developer, task.ID, "which colour?")
-	first := stateTask(t, p, task.ID).AskSequence()
-	b.onStart = func(SpawnPlan) {
-		b.onStart = nil
-		// AnswerTask here would wait for the lock that this spawn holds.
-		if _, err := p.transact(func(*State) ([]eventlog.Event, error) {
-			e, err := p.event(human, TypeTaskAnswered, task.ID, TaskAnswered{From: "awaiting-decision", To: "in-progress", Answer: "green"})
-			return []eventlog.Event{e}, err
-		}); err != nil {
-			t.Error(err)
-		}
-		mustAsk(t, p, developer, task.ID, "which size?")
-	}
-
-	_, err := p.AnswerTask(human, Answer{ID: task.ID, Text: "blue", Question: first})
-	if !errors.Is(err, ErrQuestionClosed) {
-		t.Errorf("err = %v, want ErrQuestionClosed", err)
-	}
-	if got := stateTask(t, p, task.ID); got.LastNote != "which size?" {
-		t.Errorf("last note = %q, want the second question still open", got.LastNote)
-	}
-}
-
-func TestADeferredAnswerRefusesAQuestionThatClosedBeforeTheLock(t *testing.T) {
-	t.Parallel()
-	p := deferProject(t)
-	task := mustCreate(t, p, "work")
-	mustMove(t, p, coordinator, task.ID, "in-progress")
-	mustAsk(t, p, developer, task.ID, "which colour?")
-	read := stateTask(t, p, task.ID)
-	if _, err := p.AnswerTask(human, Answer{ID: task.ID, Text: "green"}); err != nil {
+func mustState(t *testing.T, p *Project) *State {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
 		t.Fatal(err)
 	}
-	mustAsk(t, p, developer, task.ID, "which size?")
-	before := len(stateTask(t, p, task.ID).events)
+	return s
+}
 
-	_, err := p.deferReturn(coordinator, read, "blue", read.AskSequence(), errors.New("at its limit"))
-	if !errors.Is(err, ErrQuestionClosed) {
-		t.Errorf("err = %v, want ErrQuestionClosed", err)
+func eventTypes(task *Task) []string {
+	var out []string
+	for _, e := range task.events {
+		out = append(out, e.ShortType())
 	}
-	if after := len(stateTask(t, p, task.ID).events); after != before {
-		t.Errorf("events %d -> %d, want nothing written", before, after)
+	return out
+}
+
+func countType(t *Task, typ string) int {
+	n := 0
+	for _, e := range t.events {
+		if e.ShortType() == typ {
+			n++
+		}
 	}
+	return n
 }

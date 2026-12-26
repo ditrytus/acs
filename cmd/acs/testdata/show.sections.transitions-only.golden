@@ -4,5 +4,5 @@ transitions for developer:
   in-progress-to-blocked: -> blocked  (developer, coordinator)
   in-progress-to-dropped: -> dropped  (human)
        not now: only human can do in-progress-to-dropped (move to dropped); you are developer
-  ask -> awaiting-decision  (developer)
+  ask  (owner, project, human)
   ask --blocked-by -> awaiting-task  (developer)

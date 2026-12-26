@@ -61,7 +61,7 @@ type textRequest struct {
 }
 
 // An answerRequest is the body of `POST /api/tasks/{id}/answer`. Question,
-// when given, is [board.Task.AskSequence] of the question that Text answers.
+// when given, is the id of the item of the question that Text answers.
 type answerRequest struct {
 	Text     string `json:"text"`
 	Question int    `json:"question"`

@@ -44,7 +44,7 @@ func TestValidateItems(t *testing.T) {
 		{"a hold of no status", "remark", func(t *ItemType) { t.Holds = []Hold{{Leave: &StatusSet{}}} }, nil, "is empty"},
 		{"a choice of the hold without holds", "remark", func(t *ItemType) { t.Open.Hold = ItemHoldOpener }, nil, "holds nothing"},
 		{"another choice of the hold", "remark", func(t *ItemType) { t.Open.Hold = "human" }, nil, "not implemented"},
-		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"question": "remark"}, "not implemented"},
+		{"a kind of legacy", "remark", func(*ItemType) {}, map[string]string{"blocked_by": "remark"}, "not implemented"},
 		{"legacy names no type", "remark", func(*ItemType) {}, map[string]string{LegacyAssumption: "gone"}, "not a type"},
 		{"a route with no to", "remark", route(ItemRoute{}), nil, "has no to"},
 		{"a route to twice", "remark", route(ItemRoute{To: ActorOwner}, ItemRoute{To: ActorOwner}), nil, "there twice"},

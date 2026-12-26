@@ -143,7 +143,7 @@ export class NotesHistoryPage {
   // expectAnswerLine returns once the card of the question is gone too, since
   // the page reads the two apart.
   async expectAnswerLine(): Promise<void> {
-    await expect(this.body.locator('.hrow[data-type="task"] .hs', { hasText: 'answered' })).toBeAttached();
+    await expect(this.body.locator('.hrow[data-type="item"] .hs', { hasText: 'answered' })).toBeAttached();
     await expect(this.detail.detail.locator('[data-card="question"]')).toHaveCount(0);
   }
 

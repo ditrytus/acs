@@ -43,6 +43,7 @@ Feature: A task that waits for an answer
   Scenario: the human drops a task that asked
     Given a task "Asker" in in-development with a developer session
     And the developer asked "Which colour?" on the task
+    And the profile's drop ignores holds
     When the human drops the task
     Then the task is dropped
     And the question is closed as withdrawn

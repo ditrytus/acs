@@ -97,9 +97,8 @@ type FailedMoveView struct {
 	Since      time.Time `json:"since"`
 }
 
-// A QuestionView is one task waiting for the answer to its question in a
-// decision interrupt: who asked it, the question, and the sequence number of
-// the event that asked it.
+// A QuestionView is one open question of a task: who asked it, the question,
+// and the id of its item.
 type QuestionView struct {
 	ID       string `json:"id"`
 	Sequence int    `json:"sequence"`
@@ -204,8 +203,9 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 	}
 
 	for _, t := range asked {
-		sequence, actor, question, _ := t.LastAsk()
-		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: sequence, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
+		for _, i := range p.Questions(t) {
+			v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: i.Seq, Emoji: TaskEmoji(t.ID, t.Labels), Actor: i.Actor, Question: i.Text()})
+		}
 	}
 
 	for _, c := range p.cardItems(s) {

@@ -281,7 +281,8 @@ func (p *Project) hasWork(s *State, m upMember) bool {
 		return m.agent == profile.ActorCoordinator || p.Profile.Agents[m.agent].Watch
 	}
 	t := s.Tasks[m.task]
-	return p.Profile.Workflows[t.Workflow].Statuses[t.Status].Owner == m.agent
+	// A task that waits has nothing for its session to do.
+	return p.Profile.Workflows[t.Workflow].Statuses[t.Status].Owner == m.agent && len(p.HeldBy(t)) == 0
 }
 
 // upMember decides on one session and carries the decision out, under the

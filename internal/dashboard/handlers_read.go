@@ -138,8 +138,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 	if err != nil {
 		return taskListItem{}, false, err
 	}
-	question := t.AskSequence()
-	openQ := openQuestion(t)
+	openQ, question := openQuestion(p, t)
 	return taskListItem{
 		TaskView:         v,
 		ReturnTo:         t.ReturnTo,
@@ -150,7 +149,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 		FailedMove:       newFailedMoveView(t),
 		OpenableLinks:    openableLinks(t.Links),
 		OpenableWorkdir:  s.openableWorkdir(t),
-		Moves:            humanMoves(p.Profile.Workflows[t.Workflow], t.Status),
+		Moves:            openMoves(p, t),
 		ShortcutsListed:  listsShortcuts(p.Profile.Workflows[t.Workflow], t.Status),
 	}, shown, err
 }

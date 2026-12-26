@@ -289,7 +289,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
 | `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `background` (see [Background work](agents.md#background-work-at-the-end-of-a-turn): `known`, `work` with the `kind`, `id`, `text` and `schedule` of each piece, and `before_turn` when a turn started after the stop that reported it; `known` true with no `work` means none. `acs show` prints it on a line under the line of each session that is not closed: `background: command "make build"`, `background: none` or `background: not known`, with `(from before this turn)` when `before_turn` is set), `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own button that shows the window). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `turn_origin` is `human`, `background` or `unknown`: what gave the session the prompt of its current or last turn (see [The origin of a turn](agents.md#the-origin-of-a-turn)). `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `subagent` is what the harness reported about the tool calls of the session's subagents: `in_tool` and `in_tool_since` for the call that has run longest, missing when none runs and for a session that ended or closed, and `last_activity`, the time of the last tool use of a subagent. With no `subagent`, it is not known if a subagent runs; it never means that none does. A subagent's call changes none of `state`, `last_activity`, `last_tool`, `in_tool` and `in_tool_since` of the session, except that a subagent's tool use ends a `waiting` state. `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line, also for a session that acs recorded as ended with the reason `gone`; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither `process_gone` nor `process_gone_since` is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
-| `return_deferred` | Set only when a limit defers the return of a task from an interrupt (see `acs answer`): when the return will run, for example `returns to in-progress when a developer slot frees`, `returns to in-progress when the limit in-flight frees` or `returns to in-progress at the next acs poll`; left out otherwise. |
+| `waits` | The open items that keep the task in its status (see [Waiting](concepts.md#waiting)). Each has `item`, `type` and `mark`, the words of the type. Left out when the task does not wait. |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -445,9 +445,8 @@ done-category status acs did not close; the dashboard; and the relay. Not every
 member of the set comes back.
 
 For a task, only the session of the agent type that owns the status of the
-task comes back. In `awaiting-decision`, `awaiting-task` or a different
-interrupt status, this is the owner of the status that the task returns
-to. A task gets no session when the human, the coordinator or the system
+task comes back. In `awaiting-task` or a different interrupt status, this is
+the owner of the status that the task returns to. A task gets no session when the human, the coordinator or the system
 owns its status. A task in a frozen status that is not an interrupt gets
 none. `--all` brings back every session of the set.
 
@@ -725,15 +724,18 @@ A text that is only `-` is refused: to read standard input, write
 a file that exists is refused too: to record the file's content, write
 `--file PATH`.
 
-Moves a task to its workflow's decision interrupt, with `TEXT` as the
-question, or to its task interrupt with `--blocked-by OTHER-ID` naming
-the task it waits for. Works only from a status of category `active`. See
-[Interrupts](concepts.md#interrupts).
+Opens an item of the type `question` with `TEXT` as the question. The task stays
+in its status and [waits](concepts.md#waiting). The owner of the status, a
+session of the project or a human can ask, in any status.
 
 ```
 $ acs ask DEMO-1 "which token format: text or binary?"
-DEMO-1: in-progress -> awaiting-decision
+DEMO-1: waits for an answer to question #5
 ```
+
+With `--blocked-by OTHER-ID`, moves the task to the workflow's task interrupt
+instead, to wait for that task. This works only from a status of category
+`active`. See [Interrupts](concepts.md#interrupts).
 
 ## `acs answer`
 
@@ -749,18 +751,16 @@ shows the text as markdown.
 A text that is only `-` is refused: to read standard input, write
 `--file -`.
 
-Records the answer to a decision interrupt, and returns the task to the
-status it held before the interrupt.
+Closes the open question of the task with the answer, and gives the asker a
+pointer. When the task waits for no other item, the owner of its status gets
+one too. With no open question, `acs answer` returns a task from its
+[interrupt](concepts.md#interrupts).
 
-`--question N` names the question that the text answers. `N` is the
-sequence number of the event that asked it, as [`acs show`](#acs-show)
-prints it in the history. The answer is refused, and nothing is written,
-when that question is not the open question of the task: for example, a
-different actor answered it, and the task now asks another. A question
-whose answer is recorded and whose return is deferred is still open for
-this command, so an answer that names it is accepted. "Needs you" and the
-dashboard do not list that question, because it has an answer. Without the
-flag, the command answers the open question.
+`--question N` names the question that the text answers. `N` is the number of the
+question, as [`acs show`](#acs-show) prints it. The answer is refused, and
+nothing is written, when that question is not open: for example, a different
+actor answered it, and the task now asks another. A task with several open
+questions needs the flag.
 
 ```
 $ acs answer DEMO-1 --question 5 "text, it is easier to debug"
@@ -769,20 +769,14 @@ acs answer: that question was already answered; the task now asks another
 
 ```
 $ acs answer DEMO-1 "text, it is easier to debug"
-DEMO-1: awaiting-decision -> in-progress
+DEMO-1: question #5 answered by human
 ```
 
-A wake of the owner's session that fails prints the same `wake failed` line
-as [`acs move`](#acs-move) does.
-
-If a limit refuses the return, and the actor is not a human, the answer
-is recorded and the return is deferred: the task stays in its interrupt
-until the limit has room. See [Work-in-progress
-limits](concepts.md#work-in-progress-limits).
+A pointer that the engine cannot deliver prints a line, and a later pass tries
+again:
 
 ```
-$ acs answer DEMO-1 "text, it is easier to debug"
-DEMO-1: answer recorded; returns to in-progress when a developer slot frees
+DEMO-1: could not deliver the pointer to #5 to the developer: ...; a later pass tries again
 ```
 
 ## `acs note`
@@ -1069,7 +1063,7 @@ it prints the `N` most recent events of the window.
 
 ```
 $ acs log -n 2
-#8 2026-09-20 17:07Z human (session 77982911) answered **DEMO-1** awaiting-decision → in-progress (override): text, it is easier to debug
+#8 2026-09-20 17:07Z human (session 77982911) closed item #5 on **DEMO-1** with answer: text, it is easier to debug
 #9 2026-09-20 17:07Z human (session 77982911) linked **DEMO-1** pr: https://github.com/example/repo/pull/1
 $ acs log --since 2026-09-20 --until 2026-09-21 -n 1
 #9 2026-09-20 17:07Z human (session 77982911) linked **DEMO-1** pr: https://github.com/example/repo/pull/1

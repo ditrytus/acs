@@ -47,6 +47,7 @@ func detailOf(t *testing.T, s *Server, id string) (d struct {
 
 func TestTaskDetailNotes(t *testing.T) {
 	p, _, id := fixture(t)
+	p.Profile.Legacy = map[string]string{profile.LegacyQuestion: "question"}
 	human := board.Actor{Name: "human"}
 	developer := board.Actor{Name: "developer", Session: "sess-1"}
 	ok := func(err error) {
@@ -174,12 +175,12 @@ func TestTaskNoteViews(t *testing.T) {
 			[]string{"question Merge? answered", "answer no -> Merge?"},
 		},
 		{
-			"a question that a move left has no answer",
+			"a question stays open when the task moves",
 			[]event{
 				asked(decision("Merge?")),
-				{board.TypeTaskMoved, "human", board.TaskMoved{From: "awaiting-decision", To: "dropped"}},
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "in-progress", To: "dropped"}},
 			},
-			[]string{"question Merge? not answered"},
+			[]string{"question Merge? open"},
 		},
 		{
 			"a move with a note is an entry, with its formatted note",
@@ -200,9 +201,9 @@ func TestTaskNoteViews(t *testing.T) {
 			"a move that leaves a question follows it",
 			[]event{
 				asked(decision("Merge?")),
-				{board.TypeTaskMoved, "human", board.TaskMoved{From: "awaiting-decision", To: "dropped", Note: "no need"}},
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "in-progress", To: "dropped", Note: "no need"}},
 			},
-			[]string{"question Merge? not answered", "move no need awaiting-decision → dropped"},
+			[]string{"question Merge? open", "move no need in-progress → dropped"},
 		},
 		{
 			"a withdrawn assumption names who withdrew it",
@@ -219,7 +220,7 @@ func TestTaskNoteViews(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			p, _, id := fixture(t)
 			// The log of a case can hold the events of an earlier version.
-			p.Profile.Legacy = map[string]string{profile.LegacyAssumption: "assumption"}
+			p.Profile.Legacy = map[string]string{profile.LegacyAssumption: "assumption", profile.LegacyQuestion: "question"}
 			s := newTestServer(t, p)
 			before := len(detailOf(t, s, id).Notes)
 			if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {

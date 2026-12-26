@@ -85,7 +85,7 @@ func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	want := map[reflect.Type]int{
 		reflect.TypeOf(State{}):    10,
 		reflect.TypeOf(hookFold{}): 3,
-		reflect.TypeOf(Task{}):     39,
+		reflect.TypeOf(Task{}):     38,
 	}
 	for typ, n := range want {
 		if typ.NumField() != n {
@@ -96,7 +96,7 @@ func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 
 // legacyAssumptions is the legacy map of a test profile whose log holds old
 // assumption events.
-var legacyAssumptions = map[string]string{profile.LegacyAssumption: assumptionType}
+var legacyAssumptions = map[string]string{profile.LegacyAssumption: assumptionType, profile.LegacyQuestion: "question"}
 
 func followProject(t *testing.T) *Project {
 	t.Helper()

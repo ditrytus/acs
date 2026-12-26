@@ -10,12 +10,12 @@ import (
 
 // AgentCounts returns, for each agent type of the profile that has at least
 // one task in a status that it owns in state s, the number of those tasks.
-// It is the count that [Project.wipLimit] checks against the limit of the
-// type: a task that waits in an interrupt is not counted.
+// It is the count that a move is checked against for the limit of the
+// type: a task that waits is not counted.
 func (p *Project) AgentCounts(s *State) map[string]int {
 	counts := map[string]int{}
 	for _, name := range p.Profile.AgentNames() {
-		if n := len(workLimit{has: p.ownedBy(name)}.holding(s)); n > 0 {
+		if n := len(workLimit{has: p.ownedBy(name), waits: p.waits}.holding(s)); n > 0 {
 			counts[name] = n
 		}
 	}
@@ -34,7 +34,7 @@ type LimitCount struct {
 // LimitCounts returns how full each limit of the profile is in state s: the
 // named limits, and the limits of the agent types, each group by name. The
 // tasks that it counts are the tasks that a move is checked against: a task
-// that waits in an interrupt is not one of them.
+// that waits is not one of them.
 func (p *Project) LimitCounts(s *State) (named, agents []LimitCount) {
 	for _, l := range p.workLimits() {
 		tasks := l.holding(s)
@@ -69,7 +69,12 @@ type workLimit struct {
 	agent bool
 	max   int
 	has   func(workflow, status string) bool
+	waits func(*Task) bool
 }
+
+// waits reports whether t waits: for an item that keeps it in its status, or in
+// an interrupt status.
+func (p *Project) waits(t *Task) bool { return t.ReturnTo != "" || len(p.HeldBy(t)) > 0 }
 
 // workLimits returns each limit of the profile: the agent limits first, then
 // the named limits, each group by name.
@@ -80,20 +85,20 @@ func (p *Project) workLimits() []workLimit {
 		if limit == nil {
 			continue
 		}
-		out = append(out, workLimit{name: name, agent: true, max: *limit, has: p.ownedBy(name)})
+		out = append(out, workLimit{name: name, agent: true, max: *limit, has: p.ownedBy(name), waits: p.waits})
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Profile.Limits)) {
 		l := p.Profile.Limits[name]
-		out = append(out, workLimit{name: name, max: int(l.Max), has: l.Has})
+		out = append(out, workLimit{name: name, max: int(l.Max), has: l.Has, waits: p.waits})
 	}
 	return out
 }
 
-// counts reports whether task t takes a slot of l. A task that waits in an
-// interrupt takes none, because no agent works on it. Its return into the
-// status that it asked from is an entry.
+// counts reports whether task t takes a slot of l. A task that waits takes
+// none, because no agent works on it. It takes its slot again when the wait
+// ends, whether or not l has room.
 func (l workLimit) counts(t *Task) bool {
-	return t.ReturnTo == "" && l.has(t.Workflow, t.Status)
+	return !l.waits(t) && l.has(t.Workflow, t.Status)
 }
 
 func (l workLimit) holding(s *State) []string {
@@ -137,30 +142,15 @@ func (p *Project) full(s *State, t *Task, to string) []workLimit {
 	return out
 }
 
-// wipLimit refuses a move of task t into status to of its workflow when the
-// move enters a limit that already holds its maximum of tasks. The error
-// names each such limit. The limits apply to the actors coordinator, system
-// and the agent types; a human's move always skips them, so
-// [Project.checkTransition] does not call wipLimit for a human actor.
-func (p *Project) wipLimit(s *State, t *Task, to string) error {
-	return errors.Join(refusals(s, p.full(s, t, to))...)
-}
-
-// refusals returns the refusal of each of the full limits.
+// refusals returns the refusal of each of the full limits. The limits apply to
+// the actors coordinator, system and the agent types; a human's move skips
+// them.
 func refusals(s *State, full []workLimit) []error {
 	var errs []error
 	for _, l := range full {
 		errs = append(errs, l.refusal(l.holding(s)))
 	}
 	return errs
-}
-
-// leavesLimit reports whether a move of a task in workflow from status from
-// to status to leaves the set of a limit, which frees a slot.
-func (p *Project) leavesLimit(workflow, from, to string) bool {
-	return slices.ContainsFunc(p.workLimits(), func(l workLimit) bool {
-		return l.has(workflow, from) && !l.has(workflow, to)
-	})
 }
 
 // A waitError is the refusal of a move that only limits refuse, at least one
@@ -171,37 +161,3 @@ func (e waitError) Error() string { return errors.Join(e.errs...).Error() }
 
 // Unwrap returns one error for each limit that refuses the move.
 func (e waitError) Unwrap() []error { return e.errs }
-
-// returned is state s as it is once task id is back from its interrupt, so
-// that the next return of the same command counts it.
-func returned(s *State, id string) *State {
-	t := *s.Tasks[id]
-	t.Status, t.ReturnTo = t.ReturnTo, ""
-	next := *s
-	next.Tasks = maps.Clone(s.Tasks)
-	next.Tasks[id] = &t
-	return &next
-}
-
-// returnsWhen says when the deferred return of t runs. It names the full
-// limits that refuse the return. When none is full, it names each limit that
-// the return enters. A return that enters no limit, because the profile
-// changed after the deferral, runs at the next poll.
-func (p *Project) returnsWhen(s *State, t *Task) string {
-	limits := p.full(s, t, t.ReturnTo)
-	if len(limits) == 0 {
-		limits = p.entered(t, t.ReturnTo)
-	}
-	if len(limits) == 0 {
-		return "at the next acs poll"
-	}
-	frees := make([]string, len(limits))
-	for i, l := range limits {
-		if l.agent {
-			frees[i] = "a " + l.name + " slot frees"
-		} else {
-			frees[i] = "the limit " + l.name + " frees"
-		}
-	}
-	return "when " + strings.Join(frees, " and ")
-}

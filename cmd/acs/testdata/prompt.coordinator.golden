@@ -219,10 +219,6 @@ Owner: human.
 Owner: human.
 - unblock, to in-progress, open to coordinator, human
 
-### awaiting-decision (delivery)
-This is the decision interrupt. A task returns from it on its own, or with `acs answer`. When your question asks the human to move the task, say that they answer first, which returns the task, and then move it.
-No transition leaves this status.
-
 ### awaiting-task (delivery)
 This is the task interrupt. A task returns from it on its own, or with `acs answer`.
 No transition leaves this status.

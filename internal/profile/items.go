@@ -49,9 +49,39 @@ const (
 	holdCurrent = "current"
 )
 
-// LegacyAssumption is the kind of the old assumption events, as a key of
-// [Profile.Legacy].
-const LegacyAssumption = "assumption"
+// The kinds of old events, as keys of [Profile.Legacy].
+const (
+	// LegacyAssumption is the kind of the old assumption events.
+	LegacyAssumption = "assumption"
+	// LegacyQuestion is the kind of the old questions and their answers.
+	LegacyQuestion = "question"
+)
+
+// The names of the commands of the engine that work on the type of items which
+// names them: ask opens an item of it, and answer closes one.
+const (
+	CommandAsk    = "ask"
+	CommandAnswer = "answer"
+)
+
+// QuestionType returns the name of the type of items that `acs ask` opens, and
+// the outcome that `acs answer` closes its items with. Both are empty when no
+// type names the command ask.
+func (p *Profile) QuestionType() (typ, outcome string) {
+	for _, name := range slices.Sorted(maps.Keys(p.Items)) {
+		t := p.Items[name]
+		if t == nil || t.Open.Command != CommandAsk {
+			continue
+		}
+		for _, o := range slices.Sorted(maps.Keys(t.Outcomes)) {
+			if t.Outcomes[o].Command == CommandAnswer {
+				return name, o
+			}
+		}
+		return name, ""
+	}
+	return "", ""
+}
 
 // ErrNotImplemented identifies a profile feature that the engine parses but
 // does not do yet.
@@ -59,7 +89,10 @@ var ErrNotImplemented = errors.New("not implemented yet")
 
 // legacyOutcomes gives, for each kind of old events that the engine translates
 // to items, the outcomes that the type which takes them must have.
-var legacyOutcomes = map[string][]string{LegacyAssumption: {"acknowledge", "reject", ItemOutcomeWithdraw}}
+var legacyOutcomes = map[string][]string{
+	LegacyAssumption: {"acknowledge", "reject", ItemOutcomeWithdraw},
+	LegacyQuestion:   {"answer", ItemOutcomeWithdraw},
+}
 
 // pageKinds are the kinds of needs, cards and notes that the dashboard page has
 // itself: a type of items with one of these names would be drawn as two things.
@@ -214,6 +247,9 @@ type ItemShow struct {
 	// Card draws a card in "Needs you" while the item is open and the human can
 	// close it.
 	Card bool `yaml:"card"`
+	// Mark is what a task shows while an item of the type holds it in its
+	// status, such as "waits for an answer".
+	Mark string `yaml:"mark"`
 }
 
 // engineCommands and engineFlags are the commands of acs and their flags. A
@@ -392,18 +428,25 @@ func (p *Profile) validateItems() []error {
 		}
 	}
 	commands := map[string]string{}
+	// shared holds the commands that only outcomes with a required note name:
+	// their call names the item, so the engine knows its type.
+	shared := map[string]bool{}
 	// names checks the command and the flag that the part where of a type names.
-	names := func(where, typ, command, flagName string) {
+	// engine is the one command of the engine that this part can name.
+	names := func(where, typ, command, flagName, engine string, noted bool) {
 		if command != "" {
 			switch other, dup := commands[command]; {
-			case slices.Contains(engineCommands, command):
+			case command == engine && !dup:
+				commands[command] = typ
+			case slices.Contains(engineCommands, command) && command != engine:
 				add("%s.command: %q is a command of the engine", where, command)
 			case !transitionNamePattern.MatchString(command):
 				add("%s.command: the name %q must match %s", where, command, transitionNamePattern)
-			case dup:
+			case dup && !(noted && shared[command] && other != typ):
 				add("%s.command: the command %q is named twice, by the types %q and %q", where, command, other, typ)
 			default:
 				commands[command] = typ
+				shared[command] = noted
 			}
 		}
 		switch {
@@ -424,7 +467,8 @@ func (p *Profile) validateItems() []error {
 		if !transitionNamePattern.MatchString(name) {
 			add("%s: the name must match %s", at, transitionNamePattern)
 		}
-		if slices.Contains(pageKinds, name) {
+		// The page draws the items that acs ask opens as its questions.
+		if slices.Contains(pageKinds, name) && (name != LegacyQuestion || t.Open.Command != CommandAsk) {
 			add("%s: the dashboard page has a kind of its own with the name %q; use another name", at, name)
 		}
 		for _, arg := range slices.Sorted(maps.Keys(t.Args)) {
@@ -452,7 +496,18 @@ func (p *Profile) validateItems() []error {
 		for n, h := range t.Holds {
 			errs = append(errs, p.validateHold(fmt.Sprintf("%s.holds[%d]", at, n), h)...)
 		}
-		names(at+".open", name, t.Open.Command, t.Open.Flag)
+		names(at+".open", name, t.Open.Command, t.Open.Flag, CommandAsk, false)
+		if t.Open.Command == CommandAsk {
+			if _, ok := t.Args["text"]; !ok {
+				add("%s.open: the command %q needs the argument text", at, CommandAsk)
+			}
+			if !slices.ContainsFunc(slices.Collect(maps.Values(t.Outcomes)), func(o ItemOutcome) bool { return o.Command == CommandAnswer }) {
+				add("%s.open: the command %q needs an outcome with the command %q", at, CommandAsk, CommandAnswer)
+			}
+		}
+		if !oneLine(t.Show.Mark) {
+			add("%s.show: mark %q must be one line", at, t.Show.Mark)
+		}
 		switch t.Response {
 		case "", ItemResponseNone, ItemResponseText:
 		default:
@@ -469,7 +524,11 @@ func (p *Profile) validateItems() []error {
 			}
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
-			names(where, name, o.Command, o.Flag)
+			engine := ""
+			if t.Open.Command == CommandAsk {
+				engine = CommandAnswer
+			}
+			names(where, name, o.Command, o.Flag, engine, o.NoteRequired())
 			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
 			if !oneLine(o.Done) {
 				add("%s: done %q must be one line: a pointer is typed into a session, where a line break or a tab is a key", where, o.Done)
@@ -482,7 +541,7 @@ func (p *Profile) validateItems() []error {
 	for _, kind := range slices.Sorted(maps.Keys(p.Legacy)) {
 		outcomes, known := legacyOutcomes[kind]
 		if !known {
-			errs = append(errs, fmt.Errorf("legacy.%s: the kind is %w (known: %s)", kind, ErrNotImplemented, LegacyAssumption))
+			errs = append(errs, fmt.Errorf("legacy.%s: the kind is %w (known: %s)", kind, ErrNotImplemented, strings.Join(slices.Sorted(maps.Keys(legacyOutcomes)), ", ")))
 			continue
 		}
 		typ := p.Items[p.Legacy[kind]]

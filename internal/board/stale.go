@@ -126,6 +126,8 @@ func formatSilent(d time.Duration) string {
 // ([Project.RecordToolStart]). A tool of a subagent after a stop counts the
 // same way when the stop reported no background work.
 //
+// A task that waits for an open item ([Project.HeldBy]) is not stale.
+//
 // A task whose idle session left background work or a scheduled prompt at
 // its last stop is not stale: see [Project.Background]. Work that is not
 // known, or that is from before a later turn, does not count.
@@ -172,7 +174,7 @@ func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, o
 	}
 	st := p.Status(t)
 	agent, known := p.Profile.Agents[st.Owner]
-	if st.Owner == "" || !known || agent.Scope == profile.ScopeProject {
+	if st.Owner == "" || !known || agent.Scope == profile.ScopeProject || len(p.HeldBy(t)) > 0 {
 		return StaleView{}, time.Time{}, false
 	}
 	lastTime, lastSeq := t.facts.lastTime, t.facts.lastSeq

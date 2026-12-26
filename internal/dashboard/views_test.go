@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // TestNewTaskDetailViewRendersLastNoteAndHistory is the rest of ACS-106's
@@ -23,7 +24,7 @@ func TestNewTaskDetailViewRendersLastNoteAndHistory(t *testing.T) {
 		LastNote: "see ACS-1",
 		History:  []board.HistoryEntry{{Sequence: 1, Summary: "did something, see ACS-1"}},
 	}
-	d, err := newTaskDetailView(nil, v, &board.Task{}, l)
+	d, err := newTaskDetailView(&board.Project{Profile: &profile.Profile{}}, v, &board.Task{}, l)
 	if err != nil {
 		t.Fatal(err)
 	}

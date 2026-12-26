@@ -164,9 +164,6 @@ type savedTask struct {
 	StayCount                         int
 	LastNote, ReturnTo, WaitingOn     string
 
-	HasDeferred bool
-	Deferred    DeferredReturn
-
 	PriorityTouched bool
 
 	WaitingSince                                               time.Time
@@ -302,9 +299,6 @@ func mirrorTask(t *Task) savedTask {
 	if t.Priority != nil {
 		m.HasPriority, m.Priority = true, *t.Priority
 	}
-	if t.Deferred != nil {
-		m.HasDeferred, m.Deferred = true, *t.Deferred
-	}
 	for _, kind := range slices.Sorted(maps.Keys(t.Approvals)) {
 		a := t.Approvals[kind]
 		m.Approvals = append(m.Approvals, savedApproval{Kind: kind, Given: a.Given, Stale: a.Stale, Staled: a.Staled})
@@ -425,10 +419,6 @@ func (m savedTask) task() *Task {
 	if m.HasPriority {
 		p := m.Priority
 		t.Priority = &p
-	}
-	if m.HasDeferred {
-		d := m.Deferred
-		t.Deferred = &d
 	}
 	for _, a := range m.Approvals {
 		t.Approvals[a.Kind] = &taskApproval{Given: a.Given, Stale: a.Stale, Staled: a.Staled}

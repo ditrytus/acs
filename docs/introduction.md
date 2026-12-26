@@ -101,7 +101,7 @@ agent choosing to do it — a pull request that merges, for example. See
 An agent session works its task, then hands it to the next status with
 `acs move`. If that status belongs to a different agent type, the move's
 own `agent.spawn` action starts, or wakes, that agent's session; so does
-`acs answer`, which returns a task from `awaiting-decision`. The
+`acs answer`, which closes a question and wakes the owner. The
 coordinator acts only when the wake fails, or when a session is gone and
 needs `acs spawn`.
 

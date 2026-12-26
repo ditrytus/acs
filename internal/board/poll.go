@@ -216,7 +216,6 @@ func (p *Project) poll(by string, waitRead stateReader) (PollResult, error) {
 		res.Moved, res.Pass = pass.Moves, pass
 		return res, fmt.Errorf("%w: the pass was cut short", ErrInterrupted)
 	}
-	p.runDeferredReturns(read)
 	for _, err := range p.runDeliveries(read) {
 		fail(err)
 	}

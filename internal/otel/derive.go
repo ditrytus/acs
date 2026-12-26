@@ -154,7 +154,10 @@ type taskTrace struct {
 
 	stay      *open
 	interrupt *open
-	sessions  []*session
+	// waitItem is the id of the item whose wait interrupt is, 0 for a wait on a
+	// task.
+	waitItem int
+	sessions []*session
 
 	// spawned holds the sessions that opened since the last event that is
 	// not part of the same transaction. A move that spawns the session of
@@ -244,6 +247,7 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var d board.ItemOpened
 		_ = e.DecodeData(&d)
 		t.stayEvent(e, attribute.String("acs.item.type", d.Type), attribute.String("acs.item.text", board.EventBlock(e)))
+		t.waitOpen(e, d)
 	case board.TypeItemDelivered:
 		var d board.ItemDelivered
 		_ = e.DecodeData(&d)
@@ -252,6 +256,7 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var d board.ItemClosed
 		_ = e.DecodeData(&d)
 		t.stayEvent(e, attribute.Int("acs.item", d.Item), attribute.String("acs.item.outcome", d.Outcome), attribute.String("acs.note", d.Note))
+		t.waitClose(e, d)
 	case board.TypeTaskAssumed:
 		var a board.TaskAssumed
 		_ = e.DecodeData(&a)
@@ -415,7 +420,46 @@ func (t *taskTrace) closeInterrupt(e eventlog.Event) {
 		return
 	}
 	t.emit(t.interrupt, e)
-	t.interrupt = nil
+	t.interrupt, t.waitItem = nil, 0
+}
+
+// waitOpen opens the span of the wait that the item of e starts, when its type
+// keeps a task in its status and the stay has no wait open.
+func (t *taskTrace) waitOpen(e eventlog.Event, d board.ItemOpened) {
+	typ := t.d.p.Profile.Items[d.Type]
+	if t.stay == nil || t.interrupt != nil || typ == nil || typ.Open.Hold == profile.ItemHoldOpener && !d.Hold ||
+		!slices.ContainsFunc(typ.Holds, func(h profile.Hold) bool { return h.Leave != nil }) {
+		return
+	}
+	attrs := []attribute.KeyValue{
+		attribute.String("acs.actor", e.Actor),
+		attribute.Int("acs.event.start_seq", e.Seq()),
+	}
+	text := "acs.item.text"
+	if question, _ := t.d.p.Profile.QuestionType(); d.Type == question {
+		text = "acs.question"
+	}
+	attrs = append(attrs, attribute.String(text, d.Args["text"]))
+	t.waitItem = e.Seq()
+	t.interrupt = &open{
+		id:     traceid.Span(t.trace, traceid.KindInterrupt, e.Seq()),
+		parent: t.stay.id,
+		name:   d.Type,
+		start:  e.Time,
+		seq:    e.Seq(),
+		attrs:  attrs,
+	}
+}
+
+func (t *taskTrace) waitClose(e eventlog.Event, d board.ItemClosed) {
+	if t.interrupt == nil || d.Item != t.waitItem {
+		return
+	}
+	if _, answer := t.d.p.Profile.QuestionType(); d.Outcome == answer {
+		t.interrupt.attrs = append(t.interrupt.attrs, attribute.String("acs.answer", d.Note), attribute.String("acs.answer.actor", e.Actor))
+	}
+	t.interrupt.attrs = append(t.interrupt.attrs, attribute.Int("acs.event.end_seq", e.Seq()))
+	t.closeInterrupt(e)
 }
 
 // move records a change of the stay: the move into status to.

@@ -3,6 +3,7 @@ package board
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -28,6 +29,60 @@ func (p *Project) holds(i *Item) []profile.Hold {
 	}
 	return typ.Holds
 }
+
+// keepsInStatus reports whether a hold of the item i keeps t in the status
+// that t is in.
+func (p *Project) keepsInStatus(t *Task, i *Item) bool {
+	w := p.Profile.Workflows[t.Workflow]
+	return slices.ContainsFunc(p.holds(i), func(h profile.Hold) bool {
+		return h.Leave != nil && h.Leave.Has(w, t.Status, i.Status)
+	})
+}
+
+// HeldBy returns the open items that keep t in its status. A task with such an
+// item waits: it takes no slot of a limit and is never stale.
+func (p *Project) HeldBy(t *Task) []*Item {
+	var out []*Item
+	for _, i := range t.OpenItems() {
+		if p.keepsInStatus(t, i) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// resumes reports whether closing the items closing of t ends its wait in a way
+// that the owner of its status must be told: the actor a is not that owner, and
+// no route of the outcomes reaches it.
+func (p *Project) resumes(t *Task, closing []ItemClosed, a actorOnTask) bool {
+	held := p.HeldBy(t)
+	owner := p.Status(t).Owner
+	agent, known := p.Profile.Agents[owner]
+	if len(held) == 0 || !known {
+		return false
+	}
+	if a.Name == owner && (a.session == t.ID || a.session == "" && agent.IsProjectScope()) {
+		return false
+	}
+	closes := func(seq int) bool {
+		return slices.ContainsFunc(closing, func(c ItemClosed) bool { return c.Item == seq })
+	}
+	if slices.ContainsFunc(held, func(i *Item) bool { return !closes(i.Seq) }) {
+		return false
+	}
+	for _, c := range closing {
+		item := t.Item(c.Item)
+		for _, to := range c.Deliver {
+			if to == owner || to == profile.ActorOwner || to == profile.ActorOpener && item.Actor == owner {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Held reports whether an open item of t holds the move tr.
+func (p *Project) Held(t *Task, tr profile.Transition) bool { return len(p.held(t, tr)) > 0 }
 
 // held returns a line for each open item of t that holds the move tr.
 func (p *Project) held(t *Task, tr profile.Transition) []error {

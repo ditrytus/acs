@@ -56,8 +56,9 @@
     },
     {
       "verb": "ask",
-      "to": "awaiting-decision",
       "restrict": [
+        "owner",
+        "project",
         "human"
       ]
     },

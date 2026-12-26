@@ -6,7 +6,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -646,9 +645,6 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if heldLate != nil {
 		return nil, heldLate
 	}
-	if p.leavesLimit(t.Workflow, t.Status, m.To) {
-		p.runDeferredReturns(read)
-	}
 	s, err = latest()
 	if err != nil {
 		return nil, err
@@ -693,19 +689,10 @@ func (p *Project) selectTransition(w *profile.Workflow, t *Task, m Move, a Actor
 	return profile.Transition{}, firstErr
 }
 
-// InterruptHint says how a task in a decision or task interrupt leaves it,
-// to follow the task's ID in a sentence. It returns "" for a task in any
-// other status.
+// InterruptHint says how a task in a task interrupt leaves it, to follow the
+// task's ID in a sentence. It returns "" for a task in any other status.
 func InterruptHint(w *profile.Workflow, t *Task) string {
-	st, ok := w.Statuses[t.Status]
-	if !ok {
-		return ""
-	}
-	switch st.Interrupt {
-	case profile.InterruptDecision:
-		return fmt.Sprintf("is waiting on a decision (%s): answer it first with acs answer %s \"<text>\", which returns the task to %s; then move it.",
-			t.Status, t.ID, t.ReturnTo)
-	case profile.InterruptTask:
+	if st, ok := w.Statuses[t.Status]; ok && st.Interrupt == profile.InterruptTask {
 		return fmt.Sprintf("is waiting on %s to finish (%s); it returns on its own.", t.WaitingOn, t.Status)
 	}
 	return ""
@@ -742,11 +729,6 @@ type returnSpawn struct {
 	sinceSeq int
 	ran      ActionRan
 	extras   []actionExtra
-
-	// deferReason is the limit's refusal, if the return cannot run now:
-	// then no agent.spawn ran, and [Project.appendReturns] records a
-	// [TaskReturnDeferred].
-	deferReason string
 }
 
 // planReturns finds every task in state s that waits on blocker through a
@@ -765,18 +747,11 @@ func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 	var out []returnSpawn
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		if t.WaitingOn != blocker || t.Deferred != nil {
-			continue
-		}
-		if err := p.wipLimit(s, t, t.ReturnTo); err != nil {
-			out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, deferReason: err.Error()})
+		if t.WaitingOn != blocker {
 			continue
 		}
 		ran, extras, _ := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true}, nil)
 		out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, ran: ran, extras: extras})
-		if ran.Pass {
-			s = returned(s, t.ID)
-		}
 	}
 	return out
 }
@@ -800,16 +775,6 @@ func (p *Project) appendReturns(s *State, returns []returnSpawn) ([]eventlog.Eve
 	for _, rs := range returns {
 		wt, ok := s.Tasks[rs.taskID]
 		if !ok || wt.SinceSeq != rs.sinceSeq {
-			continue
-		}
-		if rs.deferReason != "" {
-			e, err := p.event(sys, TypeTaskReturnDeferred, rs.taskID, TaskReturnDeferred{
-				From: wt.Status, To: wt.ReturnTo, Reason: rs.deferReason, Auto: true,
-			})
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, e)
 			continue
 		}
 		for _, ex := range rs.extras {
@@ -1286,34 +1251,47 @@ func (p *Project) LinkTask(a Actor, id, kind, url string) error {
 	return p.explain(err)
 }
 
-// An Ask is the input to [Project.AskTask].
-// With BlockedBy empty, the task asks about a [profile.InterruptDecision],
-// and Text is the question. With BlockedBy set, the task asks about a
-// [profile.InterruptTask], and it waits for the task BlockedBy.
-// Text is then an optional note.
+// An Ask is the input to [Project.AskTask]. With BlockedBy empty, the task
+// asks a question, and Text is the question. With BlockedBy set, the task
+// waits for the task BlockedBy through a [profile.InterruptTask] interrupt,
+// and Text is then an optional note. Session is the task of the session of the
+// actor, empty for a project session or a human.
 type Ask struct {
 	ID        string
 	Text      string
 	BlockedBy string
+	Session   string
 }
 
-// AskTask moves task ak.ID from its current active status to the
-// interrupt status of the workflow, of the asked kind. It records the
-// question.
+// AskTask records what task ak.ID asks.
 //
-// The task can ask only from an active status. Only the owner of that
-// status can ask. A human can always ask, and then the event records an
-// override. [Project.AnswerTask] returns the task to the status that it
-// asked from. The engine also does this by itself, when ak.BlockedBy is
-// done.
+// A question opens an item of the type that `acs ask` opens, by
+// [Project.OpenItem]: the task stays in its status. With ak.BlockedBy, the
+// task moves from its current active status to the task interrupt status of
+// the workflow. Only the owner of that status, or a human, can make that move,
+// and the engine returns the task by itself when ak.BlockedBy is done.
 func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
-	kind := profile.InterruptDecision
 	if ak.BlockedBy != "" {
-		kind = profile.InterruptTask
+		return p.askForTask(a, ak)
 	}
-	if kind == profile.InterruptDecision && strings.TrimSpace(ak.Text) == "" {
+	typ, _ := p.Profile.QuestionType()
+	if strings.TrimSpace(ak.Text) == "" {
 		return nil, errors.New("a decision needs a question")
 	}
+	if typ == "" {
+		return nil, errors.New("the profile has no type of items that acs ask opens")
+	}
+	if _, err := p.OpenItem(a, ak.Session, ak.ID, typ, map[string]string{profile.ItemTextArg: ak.Text}, false); err != nil {
+		return nil, err
+	}
+	s, err := p.latest()
+	if err != nil {
+		return nil, err
+	}
+	return s.Task(ak.ID)
+}
+
+func (p *Project) askForTask(a Actor, ak Ask) (*Task, error) {
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(ak.ID)
 		if err != nil {
@@ -1324,34 +1302,31 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 		if from.Category != profile.CategoryActive {
 			return nil, fmt.Errorf("%s is in %s, which is not active; only an active status can ask", t.ID, t.Status)
 		}
-		to, ok := w.Interrupt(kind)
+		to, ok := w.Interrupt(profile.InterruptTask)
 		if !ok {
-			return nil, fmt.Errorf("workflow %s has no interrupt status of kind %q", p.Profile.WorkflowName(w), kind)
+			return nil, fmt.Errorf("workflow %s has no interrupt status of kind %q", p.Profile.WorkflowName(w), profile.InterruptTask)
 		}
 		override, err := checkRestrict(a, profile.Transition{To: to, Restrict: profile.Actors{from.Owner}})
 		if err != nil {
 			return nil, err
 		}
-		if kind == profile.InterruptTask {
-			if ak.BlockedBy == t.ID {
-				return nil, errors.New("a task cannot block on itself")
-			}
-			if _, err := s.Task(ak.BlockedBy); err != nil {
-				return nil, fmt.Errorf("blocked by: %w", err)
-			}
-			if p.isDone(s, ak.BlockedBy) {
-				return nil, fmt.Errorf("blocked by: %s is already done; there is nothing to wait for", ak.BlockedBy)
-			}
+		if ak.BlockedBy == t.ID {
+			return nil, errors.New("a task cannot block on itself")
+		}
+		if _, err := s.Task(ak.BlockedBy); err != nil {
+			return nil, fmt.Errorf("blocked by: %w", err)
+		}
+		if p.isDone(s, ak.BlockedBy) {
+			return nil, fmt.Errorf("blocked by: %s is already done; there is nothing to wait for", ak.BlockedBy)
 		}
 		e, err := p.event(a, TypeTaskAsked, t.ID, TaskAsked{
-			Kind: kind, From: t.Status, To: to, Question: ak.Text, BlockedBy: ak.BlockedBy, Override: override,
+			Kind: profile.InterruptTask, From: t.Status, To: to, Question: ak.Text, BlockedBy: ak.BlockedBy, Override: override,
 		})
 		return []eventlog.Event{e}, err
 	})
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	p.runDeferredReturns(p.State)
 	s, err := p.latest()
 	if err != nil {
 		return nil, err
@@ -1359,75 +1334,112 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 	return s.Task(ak.ID)
 }
 
+// Questions returns the open items of t that `acs answer` closes, in the order
+// they were opened.
+func (p *Project) Questions(t *Task) []*Item {
+	typ, _ := p.Profile.QuestionType()
+	var out []*Item
+	for _, i := range t.OpenItems() {
+		if i.Type == typ {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 // ErrQuestionClosed is the refusal of an answer that names a question which
-// is not the open question of its task.
+// is not an open question of its task.
 var ErrQuestionClosed = errors.New("that question was already answered")
 
 // An Answer names the task that [Project.AnswerTask] answers and gives the
 // text. Question, when not zero, names the question that the text answers, by
-// the sequence number of the event that asked it ([Task.AskSequence]).
+// the id of its item. Session is the task of the session of the actor, empty
+// for a project session or a human.
 type Answer struct {
 	ID       string
 	Text     string
 	Question int
+	Session  string
 }
 
-func checkQuestion(t *Task, question int) error {
-	open := t.AskSequence()
-	switch {
-	case question == 0 || question == open:
-		return nil
-	case open == 0:
-		return ErrQuestionClosed
-	default:
-		return fmt.Errorf("%w; the task now asks another", ErrQuestionClosed)
+// pick returns the id of the question of t that ans answers, and 0 when t has
+// no open question and ans names none.
+func (p *Project) pick(t *Task, ans Answer) (int, error) {
+	open := p.Questions(t)
+	ids := make([]string, len(open))
+	for k, i := range open {
+		if i.Seq == ans.Question {
+			return i.Seq, nil
+		}
+		ids[k] = fmt.Sprintf("#%d", i.Seq)
 	}
+	switch {
+	case ans.Question != 0 && len(open) > 0:
+		return 0, fmt.Errorf("%w; the task now asks another", ErrQuestionClosed)
+	case ans.Question != 0:
+		return 0, ErrQuestionClosed
+	case len(open) > 1:
+		return 0, fmt.Errorf("%s has %d open questions (%s); name one with --question N", t.ID, len(open), strings.Join(ids, ", "))
+	case len(open) == 1:
+		return open[0].Seq, nil
+	}
+	return 0, nil
 }
 
-// AnswerTask records the answer to the question of task ans.ID. It returns the
-// task from its interrupt status to the status that it asked from, running
-// that status's own agent.spawn first — starting or waking its owner
-// exactly as a transition into it would (ACS-140), the same as the engine's
-// own automatic return already does ([Project.planReturns]). Like
-// [Project.MoveTask]'s own actions, the spawn runs before AnswerTask ever
-// takes the log's lock, and a stale-state guard (SinceSeq) refuses the
-// answer, without retrying, if the task moved while it ran. A failed spawn
-// still refuses the answer, the same as a failed action refuses MoveTask's
-// own move, but its action.ran is recorded regardless, so a human or the
-// coordinator sees why; a human or the coordinator can retry.
+// AnswerTask records the answer to a question of task ans.ID. It closes the
+// item of the question, and gives the pointers that the close owes, so that the
+// asker reads the answer. Only the coordinator, or a human, can answer.
 //
-// The task must wait for an answer. Only the coordinator can answer.
-// A human can always answer, and then the event records an override.
+// With no open question, it returns a task that waits in an interrupt status to
+// the status that it asked from ([Project.returnTask]).
 //
-// When ans.Question is given and is not the open question of the task, the
-// answer is refused with [ErrQuestionClosed] and nothing is written. A
-// question whose answer is recorded and whose return is deferred is still
-// open here, although the views of "Needs you" do not list it.
+// When ans.Question is given and is not an open question of the task, the
+// answer is refused with [ErrQuestionClosed] and nothing is written.
 func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
-	id, text, question := ans.ID, ans.Text, ans.Question
 	s, err := p.State()
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	t, err := s.Task(id)
+	t, err := s.Task(ans.ID)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkQuestion(t, question); err != nil {
+	seq, err := p.pick(t, ans)
+	switch {
+	case err != nil:
+		return nil, err
+	case seq == 0 && t.ReturnTo == "":
+		return nil, fmt.Errorf("%s is not waiting for an answer", t.ID)
+	case seq == 0:
+		return p.returnTask(a, t, ans.Text)
+	}
+	typ, outcome := p.Profile.QuestionType()
+	err = p.CloseItems(a, ans.Session, ans.ID, typ, []int{seq}, outcome, ans.Text)
+	if err != nil {
 		return nil, err
 	}
-	if t.ReturnTo == "" {
-		return nil, fmt.Errorf("%s is not waiting for an answer", t.ID)
+	s, err = p.latest()
+	if err != nil {
+		return nil, err
 	}
+	return s.Task(ans.ID)
+}
+
+// returnTask returns t from its interrupt status to the status that it asked
+// from, running that status's own agent.spawn first — starting or waking its
+// owner exactly as a transition into it would (ACS-140), the same as the
+// engine's own automatic return already does ([Project.planReturns]). Like
+// [Project.MoveTask]'s own actions, the spawn runs before returnTask ever takes
+// the log's lock, and a stale-state guard (SinceSeq) refuses the answer,
+// without retrying, if the task moved while it ran. A failed spawn still
+// refuses the answer, the same as a failed action refuses MoveTask's own move,
+// but its action.ran is recorded regardless, so a human or the coordinator sees
+// why. No limit refuses the return.
+func (p *Project) returnTask(a Actor, t *Task, text string) (*Task, error) {
+	id := t.ID
 	override, err := checkRestrict(a, profile.Transition{To: t.ReturnTo, Restrict: profile.Actors{profile.ActorCoordinator}})
 	if err != nil {
 		return nil, err
-	}
-
-	if !a.IsHuman() {
-		if limitErr := p.wipLimit(s, t, t.ReturnTo); limitErr != nil {
-			return p.deferReturn(a, t, text, question, limitErr)
-		}
 	}
 
 	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true}, nil)
@@ -1436,9 +1448,6 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
-			return nil, err
-		}
-		if err := checkQuestion(t, question); err != nil {
 			return nil, err
 		}
 		if t.SinceSeq != sinceSeq {
@@ -1475,122 +1484,11 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	if actionErr != nil {
 		return nil, actionErr
 	}
-	s, err = p.latest()
-	if err != nil {
-		return nil, err
-	}
-	return s.Task(id)
-}
-
-// deferReturn records that the limit refused the return of task t, which a
-// non-human actor answered with text: the answer is on the board, and the task
-// stays in its interrupt until [Project.runDeferredReturns] returns it.
-func (p *Project) deferReturn(a Actor, t *Task, text string, question int, limitErr error) (*Task, error) {
-	sinceSeq := t.SinceSeq
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		cur, err := s.Task(t.ID)
-		if err != nil {
-			return nil, err
-		}
-		if err := checkQuestion(cur, question); err != nil {
-			return nil, err
-		}
-		if cur.SinceSeq != sinceSeq {
-			return nil, fmt.Errorf("%s moved to %s while the answer ran; the answer is refused, try again", cur.ID, cur.Status)
-		}
-		e, err := p.event(a, TypeTaskReturnDeferred, cur.ID, TaskReturnDeferred{
-			From: cur.Status, To: cur.ReturnTo, Reason: limitErr.Error(), Answer: text,
-		})
-		return []eventlog.Event{e}, err
-	})
-	if err != nil {
-		return nil, p.explain(err)
-	}
 	s, err := p.latest()
 	if err != nil {
 		return nil, err
 	}
-	return s.Task(t.ID)
-}
-
-// runDeferredReturns runs, in deferral order, each return that a limit
-// refused earlier ([TaskReturnDeferred]) and that the limit now lets
-// through: agent.spawn of the status it returns to first, as
-// [Project.AnswerTask] does, then the ordinary task.answered, with a note
-// that names the deferral. A return that a limit refuses stays deferred, and
-// so does each later return that enters the same full limit, which keeps
-// their order. It is best effort: a failed spawn is recorded, and the task stays
-// deferred for the next run. It runs after a command commits, never under
-// the log's lock.
-func (p *Project) runDeferredReturns(read stateReader) {
-	s, err := read()
-	if err != nil {
-		return
-	}
-	var ids []string
-	for _, id := range s.Order {
-		if s.Tasks[id].Deferred != nil {
-			ids = append(ids, id)
-		}
-	}
-	sort.SliceStable(ids, func(i, j int) bool { return s.Tasks[ids[i]].Deferred.Seq < s.Tasks[ids[j]].Deferred.Seq })
-	sys := Actor{Name: profile.ActorSystem}
-	full := map[string]bool{}
-	key := func(l workLimit) string { return fmt.Sprint(l.agent, l.name) }
-	for _, id := range ids {
-		s, err := read()
-		if err != nil {
-			return
-		}
-		t, err := s.Task(id)
-		if err != nil || t.Deferred == nil {
-			continue
-		}
-		if slices.ContainsFunc(p.entered(t, t.ReturnTo), func(l workLimit) bool { return full[key(l)] }) {
-			continue
-		}
-		if refusing := p.full(s, t, t.ReturnTo); len(refusing) > 0 {
-			for _, l := range refusing {
-				full[key(l)] = true
-			}
-			continue
-		}
-		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true}, nil)
-		sinceSeq, d := t.SinceSeq, *t.Deferred
-		_, _ = p.transact(func(s *State) ([]eventlog.Event, error) {
-			t, err := s.Task(id)
-			if err != nil || t.SinceSeq != sinceSeq || t.Deferred == nil {
-				return nil, err
-			}
-			if p.wipLimit(s, t, t.ReturnTo) != nil {
-				return nil, nil
-			}
-			var added []eventlog.Event
-			for _, ex := range extras {
-				e, err := p.event(sys, ex.Type, id, ex.Data)
-				if err != nil {
-					return nil, err
-				}
-				added = append(added, e)
-			}
-			e, err := p.event(sys, TypeActionRan, id, ran)
-			if err != nil {
-				return nil, err
-			}
-			added = append(added, e)
-			if actionErr != nil {
-				return added, nil
-			}
-			e, err = p.event(sys, TypeTaskAnswered, id, TaskAnswered{
-				From: t.Status, To: t.ReturnTo, Answer: d.Answer, Auto: d.Auto,
-				Note: fmt.Sprintf("returned after the deferral at #%d; a slot freed", d.Seq),
-			})
-			if err != nil {
-				return nil, err
-			}
-			return append(added, e), nil
-		})
-	}
+	return s.Task(id)
 }
 
 // ApproveTask records an approval.given event for a task, with the actor as
@@ -1670,22 +1568,35 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 	return append(out, p.askOptions(w, t, a)...)
 }
 
-// askOptions returns the ask option of each interrupt kind for the status
-// of t, and the answer option if t waits for one.
+// askOptions returns the options of `acs ask` and `acs answer` for t: the
+// question, the wait on a task when the workflow has an interrupt status for it,
+// and the answer when t has an open question or waits in an interrupt.
 func (p *Project) askOptions(w *profile.Workflow, t *Task, a Actor) []Option {
 	var out []Option
+	typ, outcome := p.Profile.QuestionType()
+	question := p.Profile.Items[typ]
+	owner := w.Statuses[t.Status].Owner
 	if w.Statuses[t.Status].Category == profile.CategoryActive {
-		owner := w.Statuses[t.Status].Owner
-		for kind, verb := range map[string]string{profile.InterruptDecision: "ask", profile.InterruptTask: "ask --blocked-by"} {
-			to, ok := w.Interrupt(kind)
-			if !ok {
-				continue
+		if question != nil {
+			o := Option{Transition: profile.Transition{Restrict: question.Open.Restrict}, Verb: "ask"}
+			if !p.may(question.Open.Restrict, actorOnTask{Actor: a, session: t.ID}, t, nil) {
+				o.Blocked = append(o.Blocked, fmt.Sprintf("only %s can ask", whoMay(question.Open.Restrict, t, nil)))
 			}
-			out = append(out, askOption(a, to, owner, verb))
+			out = append(out, o)
 		}
-		slices.SortFunc(out, func(x, y Option) int { return strings.Compare(x.Transition.To, y.Transition.To) })
+		if to, ok := w.Interrupt(profile.InterruptTask); ok {
+			out = append(out, askOption(a, to, owner, "ask --blocked-by"))
+		}
 	}
-	if t.ReturnTo != "" {
+	switch open := p.Questions(t); {
+	case len(open) > 0:
+		restrict := question.Outcomes[outcome].Restrict
+		o := Option{Transition: profile.Transition{Restrict: restrict}, Verb: "answer"}
+		if !p.may(restrict, actorOnTask{Actor: a}, t, open[0]) {
+			o.Blocked = append(o.Blocked, fmt.Sprintf("only %s can answer", whoMay(restrict, t, open[0])))
+		}
+		out = append(out, o)
+	case t.ReturnTo != "":
 		out = append(out, askOption(a, t.ReturnTo, profile.ActorCoordinator, "answer"))
 	}
 	return out

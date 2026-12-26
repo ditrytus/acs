@@ -173,9 +173,9 @@
     "time": "2026-01-02T10:10:00Z",
     "task": "D-4",
     "actor": "developer",
-    "type": "task.asked",
-    "summary": "#20 2026-01-02 10:10Z developer asked on **D-4** (decision) in-progress → awaiting-decision: Use library A or library B?",
-    "summary_html": "#20 2026-01-02 10:10Z developer asked on \u003cstrong\u003e\u003ca href=\"#task=D-4\" class=\"task-link\"\u003e🐓 D-4\u003c/a\u003e\u003c/strong\u003e (decision) in-progress → awaiting-decision: Use library A or library B?",
+    "type": "item.opened",
+    "summary": "#20 2026-01-02 10:10Z developer opened question on **D-4**: Use library A or library B?",
+    "summary_html": "#20 2026-01-02 10:10Z developer opened question on \u003cstrong\u003e\u003ca href=\"#task=D-4\" class=\"task-link\"\u003e🐓 D-4\u003c/a\u003e\u003c/strong\u003e: Use library A or library B?",
     "notify": true,
     "notify_title": "D-4 — pick the auth library",
     "notify_text": "Use library A or library B?"

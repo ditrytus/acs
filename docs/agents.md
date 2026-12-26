@@ -259,8 +259,8 @@ The result says `instance: new; the previous session was closed`. Only the
 session of the status's owner is closed: no other role's session on the
 task changes. `acs spawn` and the `agent.spawn` action follow this rule. The
 result of a replaced live session says `replaced (instance: new)`. A task that
-comes back from an interrupt (`acs answer`, the automatic return) is not a new
-entry: its live session is woken, as `reuse` does.
+comes back from an interrupt is not a new entry: its live session is woken, as
+`reuse` does.
 
 `instance: reuse` keeps one effect: with no session in the log, `acs
 spawn` looks for a tab with the session's own place, for a session
@@ -321,10 +321,11 @@ answered — so a human or the coordinator still knows to wake it by hand
 only when the action could not. `acs move` and `acs answer` also print a
 `wake failed` line for a wake of their own that fails. The old
 reference, when finding the session changed what the log had, is still
-recorded alongside either way, as `spawn_prev_ref`. A task's automatic
-return from `awaiting-task` or `awaiting-decision`, and an explicit `acs
-answer`, run this same action for the status they return to — see
-[Interrupts](concepts.md#interrupts).
+recorded alongside either way, as `spawn_prev_ref`. A task's return from
+`awaiting-task` runs this same action for the status it returns to — see
+[Interrupts](concepts.md#interrupts). An answer to a question moves nothing:
+the engine delivers a pointer to the session, as [Waiting](concepts.md#waiting)
+says.
 
 ## Closing a session
 

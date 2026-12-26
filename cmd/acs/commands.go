@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -493,7 +495,15 @@ func runList(dir string, args []string) error {
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		for _, v := range views {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", v.ID, board.PriorityLabel(v.Priority), v.Status, v.Title)
+			status := v.Status
+			var marks []string
+			for _, w := range v.Waits {
+				marks = append(marks, cmp.Or(w.Mark, "waits"))
+			}
+			if len(marks) > 0 {
+				status += ", " + strings.Join(slices.Compact(marks), ", ")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", v.ID, board.PriorityLabel(v.Priority), status, v.Title)
 		}
 		return tw.Flush()
 	}
@@ -938,16 +948,19 @@ func runAsk(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	ak := board.Ask{ID: pos[0], Text: text, BlockedBy: blockedBy}
-	p, a, err := loadWithActor(dir)
+	p, id, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
-	t, err := p.AskTask(a, ak)
+	t, err := p.AskTask(id.Actor, board.Ask{ID: pos[0], Text: text, BlockedBy: blockedBy, Session: id.Task})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s: %s -> %s\n", t.ID, t.ReturnTo, t.Status)
+	if blockedBy != "" {
+		fmt.Printf("%s: %s -> %s\n", t.ID, t.ReturnTo, t.Status)
+	} else if open := p.Questions(t); len(open) > 0 {
+		fmt.Printf("%s: waits for an answer to question #%d\n", t.ID, open[len(open)-1].Seq)
+	}
 	return afterWrite(p, true)
 }
 
@@ -974,7 +987,7 @@ func runAnswer(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, a, err := loadWithActor(dir)
+	p, identity, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
@@ -983,23 +996,28 @@ func runAnswer(dir string, args []string) error {
 		return err
 	}
 	id := pos[0]
-	from := ""
+	from, open := "", []*board.Item(nil)
 	if t, ok := before.Tasks[id]; ok {
-		from = t.Status
+		from, open = t.Status, p.Questions(t)
 	}
 	printSpawnProblems := collectSpawnProblems(p)
-	t, err := p.AnswerTask(a, board.Answer{ID: id, Text: text, Question: question})
+	t, err := p.AnswerTask(identity.Actor, board.Answer{ID: id, Text: text, Question: question, Session: identity.Task})
 	if err != nil {
 		return err
 	}
-	if t.Deferred == nil {
+	if len(open) == 0 {
 		fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
-	} else {
-		after, err := p.State()
-		if err != nil {
-			return err
+	}
+	for _, i := range open {
+		if now := t.Item(i.Seq); now == nil || now.Open() {
+			continue
 		}
-		fmt.Printf("%s: answer recorded; %s\n", t.ID, p.ReturnDeferredText(after, t))
+		fmt.Printf("%s: question #%d answered by %s\n", t.ID, i.Seq, identity.Actor)
+		for _, u := range p.Undelivered(t) {
+			if u.Item == i.Seq && u.Why != "" {
+				fmt.Printf("%s: could not deliver the pointer to #%d to the %s: %s; a later pass tries again\n", t.ID, u.Item, u.To, u.Why)
+			}
+		}
 	}
 	printSpawnProblems()
 	return afterWrite(p, true)

@@ -89,7 +89,7 @@ func TestHandleAnswerRefusesAClosedQuestion(t *testing.T) {
 			t.Errorf("body = %s, want %s", body, want)
 		}
 	}
-	if _, after := get(t, s, "/api/tasks/D-4"); !strings.Contains(after, `"status": "awaiting-decision"`) {
+	if _, after := get(t, s, "/api/tasks/D-4"); !strings.Contains(after, `"question_sequence"`) {
 		t.Errorf("task = %s, want it still waiting", after)
 	}
 }

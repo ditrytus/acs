@@ -499,7 +499,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // An event whose actor is caller is never waking, whatever its kind: it is
 // caller's own last move, not something for caller to wake up to.
 //
-// Waking: a task moved; a question asked or answered; an item closed with an
+// Waking: a task moved; a question asked or answered; an item that keeps a task
+// in its status opened or closed; an item closed with an
 // outcome that objects to it, such as the rejection of an assumption; the
 // first failed delivery of a pointer; a task created;
 // session.waiting; session.ended on a task whose status category is active,
@@ -516,7 +517,7 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
-// hand), task.linked, item.opened, any other item.closed, an item.delivered
+// hand), task.linked, any other item.opened or item.closed, an item.delivered
 // that is not a first failure, a prompt acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
@@ -530,8 +531,14 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
 		TypeTaskAssumptionRejected, TypeSessionWaiting, TypeSessionUnwatched:
 		return true, nil
+	case TypeItemOpened:
+		return p.holdsItsTask(s, e.Subject, e.Seq()), nil
 	case TypeItemClosed:
-		return p.objects(s, e), nil
+		var d ItemClosed
+		if err := e.DecodeData(&d); err != nil {
+			return false, nil
+		}
+		return p.objects(s, e) || p.holdsItsTask(s, e.Subject, d.Item), nil
 	case TypeItemDelivered:
 		return firstFailure(s, e), nil
 	case TypeSessionEnded:
@@ -554,7 +561,7 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 			return false, nil
 		}
 		st := p.Status(t)
-		return st.Category == profile.CategoryActive || st.Interrupt != "", nil
+		return st.Category == profile.CategoryActive || st.Interrupt != "" || p.waits(t), nil
 	case TypeSessionStopped:
 		return p.stoppedIsWaking(s, e)
 	case TypeTaskEdited:
@@ -570,6 +577,17 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool
 	default:
 		return e.Subject == "", nil // every other event with no task: a project fact.
 	}
+}
+
+// holdsItsTask reports whether the item seq of the task id is of a type that
+// keeps a task in its status: such an item opens or ends a wait.
+func (p *Project) holdsItsTask(s *State, id string, seq int) bool {
+	t := s.Tasks[id]
+	if t == nil {
+		return false
+	}
+	i := t.Item(seq)
+	return i != nil && slices.ContainsFunc(p.holds(i), func(h profile.Hold) bool { return h.Leave != nil })
 }
 
 // taskCategoryIs reports whether the task named subject is, in s, in a
@@ -609,7 +627,7 @@ func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) (bool, error) {
 		return true, nil
 	}
 	t, ok := s.Tasks[e.Subject]
-	if !ok || p.Status(t).Owner != e.Actor {
+	if !ok || p.Status(t).Owner != e.Actor || len(p.HeldBy(t)) > 0 {
 		return false, nil
 	}
 	events, err := t.Events()

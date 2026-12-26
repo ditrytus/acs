@@ -57,8 +57,8 @@ is made), questions that wait for
 an answer (from `acs ask`) and open assumptions (from `acs assume`), each
 with the command that clears it, and an "Unwatched" line for any agent
 type with `watch: true` and no live `acs wait` right now — see
-[Watching](agents.md#watching). A question with a recorded answer is not
-in the list, also when a full limit defers the return of its task. While the
+[Watching](agents.md#watching). A task that asked keeps its status, so a task of
+a human status can be in both lists. While the
 [saved state](durability.md#the-saved-state) is switched off, "Needs you" has
 a "Saved state" line that says so and what to do.
 
@@ -96,20 +96,23 @@ caller itself:
 - an `action.ran` of `agent.spawn` whose result is `found`: the action
   found a live session and its wake failed (`wake_error` says why), so the
   coordinator sends that session a pointer itself. A wait skips the
-  caller's own events, so `acs move` and `acs answer` also print `wake
-  failed` for their own spawns;
-- a note on a task whose status is active, or is an interrupt;
+  caller's own events, so `acs move` also prints `wake failed` for its own
+  spawns, and `acs answer` says when it could not deliver its pointer;
+- an item that keeps a task in its status, opened or closed;
+- a note on a task whose status is active, or is an interrupt, or a task that
+  [waits](concepts.md#waiting);
 - `session.unwatched`, and every other event with no task at all;
 - `session.stopped`, but only if, once `--settle` (below) has passed,
   the task is still in a status the stopped session's own agent type
   owns, and no move or question by that same agent type landed on the
-  task after the stop. A session that stops right after handing its
+  task after the stop, and the task does not wait. A session that stops right
+  after handing its
   task on is quiet: the hand-over's own move already woke the
   coordinator. A session that stops mid-task, with nothing else having
   moved it, stays waking. The end of an interrupted turn is always quiet.
 
 Every other event is quiet: `session.started`, a passed `check.ran` or
-`action.ran`, `task.linked`, `item.opened`, an `item.closed` that does not
+`action.ran`, `task.linked`, any other `item.opened`, an `item.closed` that does not
 object to the item (an objection is an outcome that needs a note and whose
 `restrict` does not name `opener`, such as the rejection of an assumption), a prompt
 acknowledgement, an `item.delivered` that is not a first failure,

@@ -70,8 +70,8 @@ func documentedCommands(t *testing.T) []command {
 	if len(short) == 0 {
 		t.Fatal("the root profile names no command")
 	}
-	for _, s := range short {
-		out = append(out, shortCommand(prof, s))
+	for _, shared := range byName(short) {
+		out = append(out, shortCommand(prof, shared))
 	}
 	return out
 }

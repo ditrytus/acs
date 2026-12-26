@@ -1,7 +1,9 @@
 package board
 
 import (
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +28,7 @@ func old(t *testing.T, short string, data any) eventlog.Event {
 
 func TestEachOldAssumptionEventIsTranslated(t *testing.T) {
 	t.Parallel()
-	legacy := map[string]string{profile.LegacyAssumption: "default"}
+	legacy := map[string]string{profile.LegacyAssumption: "default", profile.LegacyQuestion: "doubt"}
 	for _, tc := range []struct {
 		name string
 		in   eventlog.Event
@@ -41,10 +43,14 @@ func TestEachOldAssumptionEventIsTranslated(t *testing.T) {
 			[]any{&ItemClosed{Item: 3, Outcome: "reject", Note: "no"}}},
 		{"withdrawn", old(t, TypeTaskAssumptionWithdrawn, TaskAssumptionWithdrawn{Sequence: 3, Note: "old"}), TypeItemClosed,
 			[]any{&ItemClosed{Item: 3, Outcome: "withdraw", Note: "old"}}},
+		{"asked", old(t, TypeTaskAsked, TaskAsked{Kind: profile.InterruptDecision, From: "in-progress", To: "awaiting-decision", Question: "Q"}), TypeItemOpened,
+			[]any{&ItemOpened{Type: "doubt", Args: map[string]string{"text": "Q"}}}},
+		{"answered", old(t, TypeTaskAnswered, TaskAnswered{From: "awaiting-decision", To: "in-progress", Answer: "A"}), TypeItemClosed,
+			[]any{&ItemClosed{Item: 4, Outcome: "answer", Note: "A"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := translate(tc.in, legacy)
+			got, err := translate(tc.in, &Task{ID: "T-1", Status: "in-progress", Items: []*Item{{Seq: 4, Type: "doubt"}, {Seq: 6, Type: "default"}}}, legacy)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,5 +82,39 @@ func TestAnOldAssumptionWithNoLegacyMapStopsTheFold(t *testing.T) {
 	_, err = Fold(events)
 	if err == nil || !strings.Contains(err.Error(), "old assumption events") {
 		t.Fatalf("Fold = %v, want an error that names the old assumption events", err)
+	}
+}
+
+// The log holds an answered question, a wait on a task that its answer ended, a
+// question with a deferred return, and an open question.
+func TestAnOldLogOfQuestionsFoldsToItemsOnTasksThatDidNotMove(t *testing.T) {
+	t.Parallel()
+	events, err := eventlog.Open("testdata/questions/before-items.log").ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := foldWith(map[string]string{profile.LegacyQuestion: "question"}, events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := s.Tasks["T-1"]
+	if task.Status != "in-progress" || task.ReturnTo != "" {
+		t.Errorf("task = %s, returning to %q; want in-progress and no return", task.Status, task.ReturnTo)
+	}
+	var got []string
+	for _, i := range task.Items {
+		got = append(got, fmt.Sprintf("%s %q %q %q", i.Type, i.Text(), i.Outcome, i.Note))
+	}
+	want := []string{
+		`question "which colour?" "answer" "green"`,
+		`question "which size?" "answer" "large"`,
+		`question "which port?" "" ""`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("items = %q, want %q", got, want)
+	}
+
+	if _, err := Fold(events); err == nil || !strings.Contains(err.Error(), "add `legacy: {question: TYPE}`") {
+		t.Errorf("fold with no legacy map = %v", err)
 	}
 }

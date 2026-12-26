@@ -109,14 +109,28 @@
     "title": "pick the auth library",
     "type": "feature",
     "workflow": "delivery",
-    "status": "awaiting-decision",
-    "category": "frozen",
-    "since": "2026-01-02T10:10:00Z",
-    "last_note": "Use library A or library B?",
+    "status": "in-progress",
+    "category": "active",
+    "owner": "developer",
+    "since": "2026-01-02T10:05:00Z",
+    "waits": [
+      {
+        "item": 20,
+        "type": "question",
+        "mark": "waits for an answer"
+      }
+    ],
     "emoji": "🐓",
-    "return_to": "in-progress",
     "open_question": "Use library A or library B?",
     "question_sequence": 20,
-    "column": "in-progress"
+    "column": "in-progress",
+    "moves": [
+      {
+        "name": "abandon",
+        "to": "dropped",
+        "note_mandatory": true,
+        "shortcut": 1
+      }
+    ]
   }
 ]

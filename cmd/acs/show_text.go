@@ -24,7 +24,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "header":
 			out.WriteString(showHeaderSection(p, s, t, st, paint))
 		case "sessions":
-			out.WriteString(showSessionsSection(p, s, t, paint))
+			out.WriteString(showSessionsSection(p, t, paint))
 		case "body":
 			out.WriteString(showBodySection(t))
 		case "notes":
@@ -58,6 +58,13 @@ func showHeaderSection(p *board.Project, s *board.State, t *board.Task, st profi
 	status := paint.paint(categoryColor(st.Category), t.Status)
 	fmt.Fprintf(&b, "status %s (%s, owner %s) since %s\n", status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
 	fmt.Fprintf(&b, "priority %s\n", board.PriorityLabel(t.Priority))
+	for _, i := range p.HeldBy(t) {
+		typ, mark := p.Profile.Items[i.Type], "waits"
+		if typ != nil && typ.Show.Mark != "" {
+			mark = typ.Show.Mark
+		}
+		fmt.Fprintf(&b, "%s (%s #%d): %s\n", paint.paint(ansiBold, mark), i.Type, i.Seq, strings.ReplaceAll(i.Text(), "\n", " "))
+	}
 	b.WriteString(showRepoLine(p, t))
 	if t.Workdir != "" {
 		fmt.Fprintf(&b, "workdir %s\n", t.Workdir)
@@ -165,7 +172,7 @@ func showRepoLine(p *board.Project, t *board.Task) string {
 // lines, in the text `acs show` always printed. [showLinksSection] follows
 // it the same way, with no blank line, since a link printed right after
 // blocked-by too.
-func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint painter) string {
+func showSessionsSection(p *board.Project, t *board.Task, paint painter) string {
 	var b strings.Builder
 	views := p.SessionViews(t)
 	p.MarkGoneProcesses(views)
@@ -187,9 +194,6 @@ func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint 
 		} else {
 			fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", since, t.WaitingMessage)
 		}
-	}
-	if text := p.ReturnDeferredText(s, t); text != "" {
-		fmt.Fprintf(&b, "%s\n", text)
 	}
 	if len(t.BlockedBy) > 0 {
 		ids := make([]string, len(t.BlockedBy))
@@ -374,6 +378,9 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 			verb = o.Verb + " ->"
 		}
 		label := fmt.Sprintf("%s %s", verb, o.Transition.To)
+		if o.Transition.To == "" {
+			label = o.Verb
+		}
 		if o.Transition.Name != "" {
 			label = fmt.Sprintf("%s: %s", o.Transition.Name, label)
 		}

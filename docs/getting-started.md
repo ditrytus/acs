@@ -129,20 +129,19 @@ of guessing:
 
 ```
 $ acs ask DEMO-1 "which token format: text or binary?"
-DEMO-1: in-progress -> awaiting-decision
+DEMO-1: waits for an answer to question #5
 ```
 
-`acs ask` moves the task to the workflow's decision interrupt — a status
-of category `frozen` that exists for exactly this. The board lists it in
-its "Needs you" section until someone answers:
+The task stays in `in-progress` and waits: no move takes it out, and it
+counts against no limit. The board lists the question in its "Needs you"
+section until someone answers:
 
 ```
 $ acs answer DEMO-1 "text, it is easier to debug"
-DEMO-1: awaiting-decision -> in-progress
+DEMO-1: question #5 answered by human
 ```
 
-`acs answer` returns the task to the status it was in before the
-question, `in-progress`.
+The answer wakes the session that asked, and the task goes on.
 
 ## End the task
 
@@ -155,7 +154,7 @@ transitions for human:
        actions: tracker-push run at the time of the move
   block: -> blocked  (developer, coordinator)
   abandon: -> dropped  (human)
-  ask -> awaiting-decision  (developer)
+  ask  (owner, project, human)
   ask --blocked-by -> awaiting-task  (developer)
 ```
 

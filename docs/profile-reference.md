@@ -272,9 +272,8 @@ Without `open.hold`, each item of the type holds.
 A held move is refused with the list of the items that hold it, for each actor
 and also for a [trigger](running-a-project.md#triggers). The human's `--force`
 passes. A transition with [`ignores_holds: true`](#transitions) passes too; set
-it on the moves that drop, park or block a task. `acs ask`, `acs answer` and the
-return from an [interrupt](concepts.md#interrupts) are not transitions, and no
-item holds them.
+it on the moves that drop, park or block a task. The wait and the return of an
+[interrupt](concepts.md#interrupts) are not transitions, and no item holds them.
 
 A move into a status of the category `done` closes, with the outcome
 `withdraw`, each open item that holds the task: its type has `holds`, and with
@@ -300,13 +299,20 @@ type. No other command and no hook does: the profile still loads. A change of th
 
 A type cannot have a name that the dashboard page uses for a kind of its own:
 `answer`, `blocked`, `move`, `note`, `nothing`, `permission`, `proposal`,
-`question`, `review` or `status`. `opener` is not a name for `open.restrict`.
+`question`, `review` or `status`. The one exception is `question` for the type
+that names the command `ask`: the page draws its items as its questions.
+`opener` is not a name for `open.restrict`.
+
+`show:` says how an item is drawn. `card: true` draws a card in "Needs you".
+`mark:` is the words that a task shows while the item keeps it in its status,
+such as "waits for an answer".
 
 ### Commands of a profile
 
 `command` on `open` or on an outcome gives `acs` a command of that name. The
 root profile's type `assumption` names `assume`, `ack`,
-`reject` and `withdraw` in this way. A project renames one with a new `command:` on `open`, for `assume`,
+`reject` and `withdraw` in this way, and its type `question` names `ask`,
+`answer` and `withdraw`. A project renames one with a new `command:` on `open`, for `assume`,
 or on the outcome, for the others. `command: null` removes one:
 
 ```yaml
@@ -319,11 +325,16 @@ items:
 `acs --help` lists these commands under "Commands of the profile", and
 [Commands of the profile](command-reference.md#commands-of-the-profile) says what
 each takes.
-A command works on items of its own type only. A profile that removes the type
+A command works on items of its own type only, apart from a command that
+several types name. Such a command is on an outcome with a required note in each
+of the types, and the number of the item picks the type. A profile that removes the type
 (`items: {assumption: null}`) removes its commands.
 
 `acs check`, and every command that loads the profile, refuses a `command` that
-is the name of a command of acs, and a name that the profile gives twice. So a
+is the name of a command of acs, and a name that the profile gives twice, apart
+from the shared closing command above. `ask` on `open` and `answer` on an outcome
+of the same type are the exceptions: they say which type the two commands of acs
+work on. So a
 later version of acs with a new command can refuse a profile that loaded before.
 `flag`, on `open` or on an outcome, is kept for a flag of `acs create` and
 `acs edit`. acs does not do it yet: a profile that names one is refused as not
@@ -377,20 +388,22 @@ opener.
 ## Legacy
 
 An earlier version of acs wrote the assumptions to the log as `task.assumed`,
-`task.assumption-acked`, `-rejected` and `-withdrawn`. acs does not convert
-the log: it reads these events as item events. `legacy:` says which type takes
-them:
+`task.assumption-acked`, `-rejected` and `-withdrawn`, and each question as
+`task.asked` and `task.answered`. acs does not convert the log: it reads these
+events as item events. A question that it reads this way does not move its
+task. `legacy:` says which type takes each kind:
 
 ```yaml
 legacy:
   assumption: assumption
+  question: question
 ```
 
-The kind `assumption` is the only kind. A project whose log holds old
-assumption events and whose profile has no `legacy: {assumption: ...}` is
+A project whose log holds old events of a kind that `legacy:` does not name is
 refused by every command that reads the state, `acs check` included. The type
-that the map names must have the outcomes `acknowledge`, `reject` and
-`withdraw`.
+for `assumption` must have the outcomes `acknowledge`, `reject` and `withdraw`,
+and the type for `question` must have `answer` and `withdraw`. An old
+`task.return-deferred` event is read and ignored.
 
 ## Forbidden commands
 
@@ -539,7 +552,7 @@ statuses:
   review:      {category: active, owner: human, needs: "Review the PR.", excerpt: note}
   in-testing:  {category: active, owner: tester, instance: new, holds: [test-env]}
   done:        {category: done,   final: true}
-  awaiting-decision: {category: frozen, interrupt: decision}
+  awaiting-task: {category: frozen, interrupt: task}
 ```
 
 | Field | Type | Meaning |

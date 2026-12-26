@@ -70,9 +70,10 @@
     },
     {
       "verb": "ask",
-      "to": "awaiting-decision",
       "restrict": [
-        "developer"
+        "owner",
+        "project",
+        "human"
       ]
     },
     {

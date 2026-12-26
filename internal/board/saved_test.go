@@ -67,6 +67,7 @@ func savedFixture(t *testing.T) (*Project, []eventlog.Event) {
 	appendBatch([]eventlog.Event{
 		ev(TypeTaskAsked, id, "developer", "", TaskAsked{Kind: "decision", From: "review", To: "awaiting-decision", Question: "which?"}),
 		ev(TypeTaskReturnDeferred, id, "developer", "", TaskReturnDeferred{From: "awaiting-decision", To: "review", Reason: "limit"}),
+		ev(TypeTaskAnswered, id, "human", "", TaskAnswered{From: "awaiting-decision", To: "review", Answer: "this one"}),
 		ev(TypeApprovalGiven, id, "human", "", ApprovalGiven{Note: "again"}),
 		ev(TypeApprovalGiven, id, "reviewer", "", ApprovalGiven{}),
 		ev(TypeTaskNoted, id, "developer", "", TaskNoted{Text: "after the approvals again"}),

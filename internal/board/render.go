@@ -427,6 +427,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			break
 		}
 		line := fmt.Sprintf("%s closed item #%d on **%s** with %s", head, d.Item, e.Subject, d.Outcome)
+		if d.Outcome == outcomeAnswer {
+			line = fmt.Sprintf("%s answered item #%d on **%s**", head, d.Item, e.Subject)
+		}
 		if d.Note != "" {
 			line += ": " + cut(cell(d.Note))
 		}
@@ -693,6 +696,9 @@ func (p *Project) openBlockers(s *State, t *Task) []string {
 // active status can have a running session.
 func (p *Project) waitsFor(s *State, t *Task, cat string) []string {
 	waits := p.openBlockers(s, t)
+	for _, w := range p.waitViews(t) {
+		waits = append(waits, w.String())
+	}
 	if cat == profile.CategoryActive && p.Waits(t) {
 		waits = append(waits, fmt.Sprintf("waits for input in its window, since %s", stamp(t.WaitingSince)))
 	}

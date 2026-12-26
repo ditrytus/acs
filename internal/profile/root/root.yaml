@@ -33,6 +33,35 @@ items:
         route: [{to: opener, else: architect, say: "The human rejected this default. Read the note."}]
       withdraw:    {command: withdraw, restrict: [opener, human], note: required, when: The default no longer holds., done: withdrawn}
 
+  question:
+    description: The task cannot go on until someone answers.
+    args:
+      text: {kind: text, required: true, help: "The facts in one or two lines, the options numbered, your recommendation."}
+    open:
+      command: ask
+      restrict: [owner, project, human]
+      when: >-
+        Only another actor can give what you need, and no default is safe.
+        Ask, then end your turn.
+    response: text
+    holds: [{leave: current}]
+    show: {card: true, mark: waits for an answer}
+    outcomes:
+      answer:
+        command: answer
+        restrict: [coordinator, human]
+        note: required
+        done: answered
+        roles:
+          coordinator: Answer only what the board or the knowledge base says. Leave a decision to the human.
+        route: [{to: opener}]
+      withdraw:
+        command: withdraw
+        restrict: [opener, human]
+        note: required
+        done: withdrawn
+        when: The question no longer applies.
+
 # The shell commands that no agent session runs. A project removes an entry
 # with `NAME: null`, or changes it by its name. A pattern matches one command
 # of the shell text, not the raw text.
