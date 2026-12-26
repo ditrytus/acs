@@ -1,19 +1,17 @@
 package profile
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 )
 
-// ItemProseWordLimit is the largest number of words of a when and of a
-// sentence under roles of an item type. The composed prompt carries them on
-// every turn.
+// ItemProseWordLimit is the largest number of words that acs check accepts in
+// a when and in a sentence under roles of an item type. The composed prompt
+// carries them on every turn.
 const ItemProseWordLimit = 40
-
-// argText is the argument that the commands of a type take as their TEXT.
-const argText = "text"
 
 // OpenUsage is the arguments of the command that opens an item of the type, as
 // the short command of a type takes them. withFile adds the flag that reads the
@@ -24,7 +22,7 @@ func (t *ItemType) OpenUsage(withFile bool) string {
 		words = append(words, "[--hold]")
 	}
 	for _, name := range slices.Sorted(maps.Keys(t.Args)) {
-		if name == argText {
+		if name == ItemTextArg {
 			continue
 		}
 		word := "--arg " + name + "=VALUE"
@@ -33,7 +31,7 @@ func (t *ItemType) OpenUsage(withFile bool) string {
 		}
 		words = append(words, word)
 	}
-	if text, ok := t.Args[argText]; ok {
+	if text, ok := t.Args[ItemTextArg]; ok {
 		if withFile {
 			words = append(words, "[--file F]")
 		}
@@ -46,10 +44,26 @@ func (t *ItemType) OpenUsage(withFile bool) string {
 	return strings.Join(words, " ")
 }
 
-// TakesOne reports whether the short command of the outcome closes one item at
+// ClosesOne reports whether the short command of the outcome closes one item at
 // a time: the outcome needs a note, or the close gives an answer as text.
-func (t *ItemType) TakesOne(outcome string) bool {
+func (t *ItemType) ClosesOne(outcome string) bool {
 	return t.Outcomes[outcome].NoteRequired() || t.Response == ItemResponseText
+}
+
+// CloseUsage is the arguments of the short command that closes items of the
+// type with outcome. withFile adds the flag that reads the note from a file.
+func (t *ItemType) CloseUsage(outcome string, withFile bool) string {
+	file := ""
+	if withFile {
+		file = "[--file F] "
+	}
+	switch {
+	case t.Outcomes[outcome].NoteRequired():
+		return "ID SEQ " + file + "NOTE"
+	case t.ClosesOne(outcome):
+		return "ID SEQ " + file + "[NOTE]"
+	}
+	return "ID [SEQ...] | ID SEQ " + file + "NOTE"
 }
 
 // openLine is the usage line that opens an item of the type name.
@@ -64,17 +78,14 @@ func (t *ItemType) openLine(name string) string {
 // closeLine is the usage line that closes an item of the type with outcome.
 func (t *ItemType) closeLine(outcome string) string {
 	o := t.Outcomes[outcome]
+	if o.Command != "" {
+		return "acs " + o.Command + " " + t.CloseUsage(outcome, false)
+	}
 	note := "[NOTE]"
 	if o.NoteRequired() {
 		note = "NOTE"
 	}
-	switch {
-	case o.Command == "":
-		return "acs item close ID SEQ " + outcome + " " + note
-	case t.TakesOne(outcome):
-		return "acs " + o.Command + " ID SEQ " + note
-	}
-	return "acs " + o.Command + " ID [SEQ...]"
+	return "acs item close ID ITEM " + outcome + " " + note
 }
 
 // ItemLines is what an actor reads about how to open and close an item of the
@@ -109,7 +120,7 @@ func (p *Profile) ItemLines(name, role string) []string {
 		add("", t.openLine(name))
 		for _, arg := range slices.Sorted(maps.Keys(t.Args)) {
 			label := arg
-			if arg == argText {
+			if arg == ItemTextArg {
 				label = "TEXT"
 			}
 			if help := t.Args[arg].Help; help != "" {
@@ -177,18 +188,33 @@ func (p *Profile) ItemsPrompt(role string) string {
 	return "## Items\n\nAn item is open on a task until an outcome closes it.\n" + b.String()
 }
 
-// validateItemProse checks the length of the text that the prompt carries for
-// the key at of an item type.
-func validateItemProse(at, when string, roles map[string]string) []error {
+// LongItemProse names each when and each sentence under roles of the item types
+// that is over [ItemProseWordLimit]. Only acs check refuses them: a profile with
+// one still loads, so no command and no hook stops for the length of a sentence.
+func (p *Profile) LongItemProse() error {
 	var errs []error
-	check := func(key, text string) {
-		if n := len(strings.Fields(text)); n > ItemProseWordLimit {
-			errs = append(errs, fmt.Errorf("%s.%s: %d words, the limit is %d words", at, key, n, ItemProseWordLimit))
+	check := func(at, when string, roles map[string]string) {
+		long := func(key, text string) {
+			if n := len(strings.Fields(text)); n > ItemProseWordLimit {
+				errs = append(errs, fmt.Errorf("%s.%s: %d words, the limit is %d words", at, key, n, ItemProseWordLimit))
+			}
+		}
+		long("when", when)
+		for _, role := range slices.Sorted(maps.Keys(roles)) {
+			long("roles."+role, roles[role])
 		}
 	}
-	check("when", when)
-	for _, role := range slices.Sorted(maps.Keys(roles)) {
-		check("roles."+role, roles[role])
+	for _, name := range slices.Sorted(maps.Keys(p.Items)) {
+		t := p.Items[name]
+		if t == nil {
+			continue
+		}
+		at := "items." + name
+		check(at+".open", t.Open.When, t.Open.Roles)
+		for _, outcome := range slices.Sorted(maps.Keys(t.Outcomes)) {
+			o := t.Outcomes[outcome]
+			check(at+".outcomes."+outcome, o.When, o.Roles)
+		}
 	}
-	return errs
+	return errors.Join(errs...)
 }

@@ -30,6 +30,9 @@ const (
 const (
 	// ItemArgText is the kind of an argument that holds text.
 	ItemArgText = "text"
+	// ItemTextArg is the name of the argument that holds the text of an item,
+	// which the commands of a type take as their TEXT.
+	ItemTextArg = "text"
 	// ItemResponseNone means that the close of an item gives no answer.
 	ItemResponseNone = "none"
 	// ItemResponseText means that the close of an item gives an answer as text.
@@ -437,7 +440,6 @@ func (p *Profile) validateItems() []error {
 			add("%s.open: restrict %q names nobody: an item has no opener before it is open", at, ActorOpener)
 		}
 		roles(at+".open", t.Open.Roles)
-		errs = append(errs, validateItemProse(at+".open", t.Open.When, t.Open.Roles)...)
 		switch t.Open.Hold {
 		case "":
 		case ItemHoldOpener:
@@ -467,7 +469,6 @@ func (p *Profile) validateItems() []error {
 			}
 			actors(where, o.Restrict)
 			roles(where, o.Roles)
-			errs = append(errs, validateItemProse(where, o.When, o.Roles)...)
 			names(where, name, o.Command, o.Flag)
 			p.validateRoute(add, where+".route", o.Route, p.rootRoute(name, outcome))
 			if !oneLine(o.Done) {

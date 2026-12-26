@@ -107,11 +107,13 @@ acs assume ID TEXT
   role.
 - For each outcome that the role can choose: the command, the outcome's
   `when` and the sentence under its `roles` for this role.
-- A type with no `command` shows `acs item open` and `acs item close`.
+- An open or an outcome with no `command` shows `acs item open` or
+  `acs item close`.
 
-A role can open or choose what the `restrict` names it for: by its own name,
-`any`, `owner` (the role owns a status), `project` (the role has the scope
-`project`), and, for an outcome, `opener` (the role can open the type). A
+A role can open an item, or choose an outcome, when the `restrict` of that
+`open` or outcome names the role: by its own name, `any`, `owner` (the role
+owns a status), `project` (the role has the scope `project`) or, for an
+outcome, `opener` (the role can open the type). A
 command that only the human runs is in no agent's part. The `description` of a
 type is not in the prompt. A type that the role can neither open nor close
 has no block, and a role with no block has no `Items` part.
@@ -213,7 +215,8 @@ agent types, the notes of a status, the harness section and the rules. It is
 parsed and executed on its own, so a condition opens and closes in one file.
 A generated entry is not a template, because it quotes strings of the
 profile, such as a check command; only `{{project.NAME}}` and
-`{{setting.NAME}}` are filled in it. A template has the whole language and
+`{{setting.NAME}}` are filled in it. The [items part](#3-the-items) is not a
+template either: its text is that of the profile, with nothing filled in. A template has the whole language and
 these names:
 
 | In the text | Gives |
@@ -330,8 +333,8 @@ composed prompt.
   ```
 
 - **`acs prompt --diff`** shows what changed, as a unified diff grouped
-  by the composition's own named parts (what you are, harness, rules, or
-  one generated entry, by name) — against the prompt the session started
+  by the composition's own named parts (what you are, harness, items, rules,
+  or one generated entry, by name) — against the prompt the session started
   with, or, once acknowledged, the version `acs prompt --ack` last
   recorded.
 - **`acs prompt --ack`** records that the session has read the change:

@@ -286,7 +286,7 @@ of each item that the role can open and of each outcome that it can choose,
 with the sentence under `roles` for that role. `acs item help` prints them for
 every role. Because each turn pays for this text, a `when` and a sentence under
 `roles` have at most 40 words. `acs check` refuses a longer one and names the
-type. A change of this text makes the prompt of a running session
+type. No other command and no hook does: the profile still loads. A change of this text makes the prompt of a running session
 [stale](prompt-composition.md#stale-prompts).
 
 A type cannot have a name that the dashboard page uses for a kind of its own:

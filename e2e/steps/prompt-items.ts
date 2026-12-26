@@ -72,6 +72,10 @@ Then('the check fails and names the type {string} and the limit of {int} words',
   expect(outcome.stdout + outcome.stderr).toContain(`the limit is ${limit} words`);
 });
 
+Then('the human can still list the tasks', async ({ world }) => {
+  await world.project.acs('list');
+});
+
 When('the profile changes the when of the assumption', async ({ world }) => {
   await world.project.addToProfile(assumption(`      when: ${changedWhen}\n`));
 });
