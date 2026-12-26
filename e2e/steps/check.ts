@@ -294,3 +294,50 @@ Then('the check saw the actor of the human', async ({ world }) => {
 Then('the check saw the actor of the system', async ({ world }) => {
   expect(await seenByCheck(world, 'actor')).toBe('system');
 });
+
+// heldCheck takes 2 seconds and then ends only after the note of the scenario is
+// written. It gives up after 20 seconds, so a note that waits for the check is in
+// the log after it and the move is refused.
+const heldCheck = `#!/bin/sh
+: > "$ACS_BOARD/check-started"
+sleep 2
+i=0
+while [ ! -e "$ACS_BOARD/note-written" ]; do
+  i=$((i + 1))
+  [ "$i" -le 400 ] || exit 1
+  sleep 0.05
+done
+`;
+
+const pendingMoves = new WeakMap<World, Promise<CliOutcome>>();
+
+Given('a task {string} whose move to done runs a check that takes 2 seconds', async ({ world }, title: string) => {
+  await writeScript(world, 'checks/held.sh', heldCheck);
+  const block = 'block:      {from: in-development, to: blocked, restrict: [coordinator, human]}';
+  await world.project.replaceInProfile(block, `${block}\n      close:      {from: in-development, to: done, restrict: [coordinator], validate: [{check: checks/held.sh}]}`);
+  await createTaskIn(world, title, 'in-development');
+});
+
+When('the coordinator moves {string} to done', async ({ world }, title: string) => {
+  pendingMoves.set(world, outcomeOf(world.project.acsAs('coordinator', '', 'move', world.tasks.get(title)!, 'done')));
+});
+
+When('the coordinator writes a note on {string} while the check runs', async ({ world }, title: string) => {
+  await expect.poll(() => exists(join(world.project.dir, 'check-started')), { timeout: 20_000 }).toBe(true);
+  await world.project.acsAs('coordinator', '', 'note', world.tasks.get(title)!, 'written during the check');
+  await writeFile(join(world.project.dir, 'note-written'), '');
+  const move = await pendingMoves.get(world)!;
+  expect(move.code, move.stderr).toBe(0);
+});
+
+Then('the note is in the log before the move', async ({ world }) => {
+  const events = await world.project.history(world.current);
+  const note = events.findIndex((event) => event.type.endsWith('task.noted'));
+  const move = events.findIndex((event) => event.type.endsWith('task.moved') && event.data?.to === 'done');
+  expect(note).toBeGreaterThanOrEqual(0);
+  expect(move).toBeGreaterThan(note);
+});
+
+Then('{string} is done', async ({ world }, title: string) => {
+  expect((await world.project.show(world.tasks.get(title)!)).status).toBe('done');
+});
